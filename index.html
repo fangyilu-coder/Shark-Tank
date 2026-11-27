@@ -1,0 +1,2407 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="h-full bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>G11 Shark Tank Project Studio | 11年級創業 Pitch 雙語學習與後台系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', 'Noto Sans TC', sans-serif; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .glass-card { background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(14px); border: 1px solid rgba(148, 163, 184, 0.14); }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      header, #leftStepperCol, .no-print { display: none !important; }
+      #rightContentCol { grid-column: span 12 / span 12 !important; }
+      #portfolioPreviewCard { background: #ffffff !important; color: #0f172a !important; border: 1px solid #cbd5e1 !important; }
+      #portfolioPreviewCard * { color: #0f172a !important; }
+    }
+  </style>
+</head>
+<body class="min-h-full flex flex-col overflow-x-hidden bg-slate-950 text-slate-200">
+
+  <!-- Toast Notification Banner (Replaces alert) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 lg:px-8 py-3 shadow-lg">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Title (Double-click emblem for Teacher Login Gate; invisible to regular student workflow) -->
+      <div class="flex items-center space-x-3">
+        <div ondblclick="openTeacherLoginModal()" class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-cyan-500/20 select-none">
+          <i class="fa-solid fa-shark"></i><span class="font-black">S</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-black text-white tracking-tight">G11 Shark Tank Studio</h1>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-700/60">中英雙語 Bilingual</span>
+          </div>
+          <p class="text-[11px] text-slate-400">11年級英文投資提案專案與學習歷程平台 • Pitch & Portfolio</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher (Hidden by default for students; shown only after Teacher Auth) & Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Student vs Teacher View Switcher (Strictly hidden unless authenticated as Teacher) -->
+        <div id="teacherModeSwitcherBar" class="hidden bg-slate-950 p-1 rounded-xl border border-amber-500/40 flex items-center">
+          <button onclick="switchAppMode('student')" id="btnModeStudent" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-user-graduate"></i> 學生工作坊 (Student)
+          </button>
+          <button onclick="switchAppMode('teacher')" id="btnModeTeacher" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition flex items-center gap-1.5">
+            <i class="fa-solid fa-chalkboard-user text-amber-400"></i> 教師追蹤後台 (Teacher)
+          </button>
+          <button onclick="logoutTeacherMode()" class="ml-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-red-400 hover:bg-red-950/60 transition" title="登出教師模式">
+            <i class="fa-solid fa-right-from-bracket"></i>
+          </button>
+        </div>
+
+        <!-- Auto-save Status Badge -->
+        <div id="autoSaveBadge" class="flex items-center space-x-1.5 text-xs bg-emerald-950/70 text-emerald-300 border border-emerald-800/60 px-3 py-1.5 rounded-xl transition-all">
+          <i id="autoSaveIcon" class="fa-solid fa-cloud-check text-emerald-400"></i>
+          <span id="autoSaveStatusText">已自動儲存 (Auto-Saved)</span>
+        </div>
+
+        <!-- Course Timeline Button -->
+        <button onclick="toggleModal('timelineModal')" class="flex items-center space-x-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-xl border border-slate-700 transition">
+          <i class="fa-solid fa-calendar-days text-cyan-400"></i>
+          <span class="hidden md:inline">課程規範與時程 (Rules)</span>
+        </button>
+
+        <!-- Reset Button -->
+        <button onclick="openResetConfirm()" class="flex items-center space-x-1 text-xs bg-slate-800 hover:bg-red-950/60 hover:text-red-300 text-slate-400 px-2.5 py-1.5 rounded-xl border border-slate-700 hover:border-red-800 transition" title="重設目前組別資料">
+          <i class="fa-solid fa-rotate-right"></i>
+          <span class="hidden sm:inline">重設</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: STUDENT STEP-BY-STEP STUDIO                                   -->
+  <!-- ===================================================================== -->
+  <main id="studentViewContainer" class="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Left Column: Stepper Navigation (4 Cols) -->
+    <aside id="leftStepperCol" class="lg:col-span-4 space-y-4">
+      <div class="glass-card rounded-2xl p-5 sticky top-20 shadow-xl">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="text-xs font-extrabold text-slate-300 tracking-wider uppercase flex items-center gap-2">
+            <i class="fa-solid fa-compass text-cyan-400"></i> 學習步驟導航 (Step Guide)
+          </h2>
+          <span id="overallProgressText" class="text-xs font-bold text-cyan-300 bg-cyan-950/80 px-2.5 py-0.5 rounded-full border border-cyan-800/60">Step 1 / 6</span>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-full bg-slate-800 h-2 rounded-full mb-4 overflow-hidden">
+          <div id="progressBar" class="bg-gradient-to-r from-cyan-400 to-blue-500 h-full w-1/6 transition-all duration-300"></div>
+        </div>
+
+        <!-- Step Buttons -->
+        <nav class="space-y-2" id="stepNav">
+          <button onclick="goToStep(1)" id="stepNav-1" class="w-full text-left p-3 rounded-xl border transition flex items-start space-x-3 bg-cyan-950/50 border-cyan-500/60 text-cyan-100">
+            <div class="w-7 h-7 rounded-lg bg-cyan-400 text-slate-950 font-black flex items-center justify-center text-xs shrink-0 mt-0.5">1</div>
+            <div>
+              <div class="font-bold text-sm">年級組別與成員 (Team & Topic)</div>
+              <div class="text-[11px] opacity-80">1-2人分組 • 產品命名與試錯紀錄</div>
+            </div>
+          </button>
+
+          <button onclick="goToStep(2)" id="stepNav-2" class="w-full text-left p-3 rounded-xl border border-slate-800 hover:border-slate-700 bg-slate-900/50 text-slate-400 transition flex items-start space-x-3">
+            <div class="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">2</div>
+            <div>
+              <div class="font-bold text-sm">動機與問題 (Motivation & Problem)</div>
+              <div class="text-[11px] opacity-80">發掘高中生活痛點 • 多點新增與修正</div>
+            </div>
+          </button>
+
+          <button onclick="goToStep(3)" id="stepNav-3" class="w-full text-left p-3 rounded-xl border border-slate-800 hover:border-slate-700 bg-slate-900/50 text-slate-400 transition flex items-start space-x-3">
+            <div class="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">3</div>
+            <div>
+              <div class="font-bold text-sm">解決方式 (Solution & Features)</div>
+              <div class="text-[11px] opacity-80">原創產品解方 • 功能新增與迭代紀錄</div>
+            </div>
+          </button>
+
+          <button onclick="goToStep(4)" id="stepNav-4" class="w-full text-left p-3 rounded-xl border border-slate-800 hover:border-slate-700 bg-slate-900/50 text-slate-400 transition flex items-start space-x-3">
+            <div class="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">4</div>
+            <div>
+              <div class="font-bold text-sm">設計圖形與海報 (Prototype & Poster)</div>
+              <div class="text-[11px] opacity-80">上傳設計圖 / AI 科技海報多圖管理</div>
+            </div>
+          </button>
+
+          <button onclick="goToStep(5)" id="stepNav-5" class="w-full text-left p-3 rounded-xl border border-slate-800 hover:border-slate-700 bg-slate-900/50 text-slate-400 transition flex items-start space-x-3">
+            <div class="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">5</div>
+            <div>
+              <div class="font-bold text-sm">多風格英文講稿 (Pitch Scripts)</div>
+              <div class="text-[11px] opacity-80">整合全階段輸入 • 產出3種風格講稿</div>
+            </div>
+          </button>
+
+          <button onclick="goToStep(6)" id="stepNav-6" class="w-full text-left p-3 rounded-xl border border-slate-800 hover:border-slate-700 bg-slate-900/50 text-slate-400 transition flex items-start space-x-3">
+            <div class="w-7 h-7 rounded-lg bg-slate-800 text-slate-300 font-bold flex items-center justify-center text-xs shrink-0 mt-0.5">6</div>
+            <div>
+              <div class="font-bold text-sm">學習歷程與繳交 (Portfolio & Submit)</div>
+              <div class="text-[11px] opacity-80">G11H 反思格式 • 傳送至教師後台</div>
+            </div>
+          </button>
+        </nav>
+
+        <!-- Submission Status Card -->
+        <div class="mt-5 p-3.5 bg-slate-900 rounded-xl border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-400 font-semibold">本組繳交狀態 (My Status):</span>
+            <span id="studentSubmissionBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60">草稿進行中 (In Progress)</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            系統僅儲存並顯示<strong>您自己小組</strong>的資料，自動同步至授課教師端。完成所有步驟後，可於 Step 6 點擊「正式提交給老師」。
+          </p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Column: Interactive Step Panels (8 Cols) -->
+    <section id="rightContentCol" class="lg:col-span-8 space-y-6">
+
+      <!-- =============================================================== -->
+      <!-- STEP 1: Grade/Group, Members, and Product Name                  -->
+      <!-- =============================================================== -->
+      <div id="stepPanel-1" class="step-panel glass-card rounded-2xl p-6 shadow-2xl space-y-6">
+        <div class="border-b border-slate-800 pb-4 flex flex-wrap justify-between items-start gap-3">
+          <div>
+            <span class="text-xs font-extrabold text-cyan-400 tracking-wider uppercase">Step 1 • Team & Startup Identity</span>
+            <h2 class="text-xl font-black text-white mt-1">年級組別、成員姓名與提案名稱 (Team & Topic)</h2>
+            <p class="text-xs text-slate-400 mt-1">課程規範：每組 <strong class="text-cyan-300">1 至 2 人</strong>（避免 3 人以上分工不均）。每個欄位皆可「新增條目」與記錄「試錯修正」。</p>
+          </div>
+          <button onclick="openGuidedThinking('step1')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 px-3.5 py-2 rounded-xl border border-amber-500/40 flex items-center gap-1.5 font-bold transition">
+            <i class="fa-solid fa-lightbulb text-amber-400"></i> 沒靈感？提問引導思考 (Guided Questions)
+          </button>
+        </div>
+
+        <!-- 1A. Grade & Group Field + Trial & Error Revision Log -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200 flex items-center gap-2">
+              <span class="bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded text-[10px]">1A</span>
+              <span>年級班級與組別 (Grade, Class & Group)</span>
+            </label>
+            <button onclick="addExtraFieldItem('groupNotes')" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i> 新增組別分工標籤 (Add Role Tag)
+            </button>
+          </div>
+          <input type="text" id="inputClassGroup" placeholder="例如: G11-H Group 03 (高二仁 第三組)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition">
+          <!-- Dynamic Added Role Tags -->
+          <div id="extraList-groupNotes" class="space-y-2"></div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：組別設定試錯紀錄 (Trial & Error Log)
+              </span>
+              <span id="revCount-classGroup" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-classGroup" placeholder="寫下調整原因（例如：原為3人組，依規範調整為2人精簡小組）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('classGroup', 'inputClassGroup')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-classGroup" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <!-- 1B. Team Members Field (With Add Member + Revision Log) -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200 flex items-center gap-2">
+              <span class="bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded text-[10px]">1B</span>
+              <span>成員姓名 (Team Members — 1 to 2 Students)</span>
+            </label>
+            <button onclick="addMemberInput()" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-user-plus"></i> 新增組員 (Add Member)
+            </button>
+          </div>
+          <div id="membersListContainer" class="space-y-2">
+            <!-- Member 1 (Default) -->
+            <div class="flex gap-2 items-center">
+              <span class="text-xs font-bold text-slate-400 w-16 shrink-0">組員 1:</span>
+              <input type="text" id="inputMember1" placeholder="英文與中文姓名，例如: Alex Chen 陳宇翔" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 transition">
+            </div>
+          </div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：成員分工調整紀錄 (Member Trial & Error)
+              </span>
+              <span id="revCount-members" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-members" placeholder="記錄分工調整（例如：確定由 Alex 負責 Pitch 開場，Jamie 負責 Q&A）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('members', 'members')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-members" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <!-- 1C. Product / Startup Name Field (With Add Slogan + Revision Log) -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200 flex items-center gap-2">
+              <span class="bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded text-[10px]">1C</span>
+              <span>產品或品牌名稱 (Product / Startup Name)</span>
+            </label>
+            <button onclick="addExtraFieldItem('productTaglines')" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i> 新增品牌標語 (Add Catchy Slogan)
+            </button>
+          </div>
+          <input type="text" id="inputProductName" placeholder="例如: EcoDry Capsule (智慧速乾雨傘膠囊)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 transition">
+          <div id="extraList-productTaglines" class="space-y-2"></div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：品牌命名試錯歷程 (Naming Trial & Error)
+              </span>
+              <span id="revCount-productName" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-productName" placeholder="記錄命名修改思考（例如：從 Umbrella Box 改為 EcoDry，更凸顯環保與速乾）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('productName', 'inputProductName')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-productName" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <div class="flex justify-end pt-3 border-t border-slate-800">
+          <button onclick="goToStep(2)" class="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs px-6 py-3 rounded-xl flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition">
+            下一步：發想動機與問題 (Next: Motivation & Problem) <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- STEP 2: Motivation & Problem                                    -->
+      <!-- =============================================================== -->
+      <div id="stepPanel-2" class="step-panel glass-card rounded-2xl p-6 shadow-2xl space-y-6 hidden">
+        <div class="border-b border-slate-800 pb-4 flex flex-wrap justify-between items-start gap-3">
+          <div>
+            <span class="text-xs font-extrabold text-cyan-400 tracking-wider uppercase">Step 2 • Motivation & Market Need</span>
+            <h2 class="text-xl font-black text-white mt-1">發想動機與核心問題 (Motivation & Problem)</h2>
+            <p class="text-xs text-slate-400 mt-1">Shark Tank 評審最重視「真實痛點」。如 Bombas 發現街友最缺襪子、台灣創業者看見美甲耗時痛點。</p>
+          </div>
+          <button onclick="openGuidedThinking('step2')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 px-3.5 py-2 rounded-xl border border-amber-500/40 flex items-center gap-1.5 font-bold transition">
+            <i class="fa-solid fa-lightbulb text-amber-400"></i> 提問引導思考 (Guided Questions)
+          </button>
+        </div>
+
+        <!-- 2A. Motivation Field + Add Point + Revision Log -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200 flex items-center gap-2">
+              <span class="bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded text-[10px]">2A</span>
+              <span>發想動機與生活觀察 (Motivation & Personal Story)</span>
+            </label>
+            <button onclick="addExtraFieldItem('motivationPoints')" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i> 新增動機觀察 (Add Motivation)
+            </button>
+          </div>
+          <textarea id="inputMotivation" rows="3" placeholder="例如: Every rainy morning at our high school, students rush into classrooms with dripping umbrellas, leaving puddles on the floor and soaking their textbooks." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-cyan-500 transition custom-scrollbar"></textarea>
+          <div id="extraList-motivationPoints" class="space-y-2"></div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：動機聚焦試錯歷程 (Motivation Trial & Error)
+              </span>
+              <span id="revCount-motivation" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-motivation" placeholder="記錄如何讓動機更具體（例如：加入早自習進教室的真實畫面感）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('motivation', 'inputMotivation')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-motivation" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <!-- 2B. Problem & Need Field + Add Point + Revision Log -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200 flex items-center gap-2">
+              <span class="bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded text-[10px]">2B</span>
+              <span>核心問題與現有方案缺點 (Problem & Unmet Need)</span>
+            </label>
+            <button onclick="addExtraFieldItem('problemPoints')" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i> 新增痛點細節 (Add Pain Point)
+            </button>
+          </div>
+          <textarea id="inputProblem" rows="3" placeholder="例如: Disposable plastic umbrella bags create massive plastic waste, tear easily, and regular cloth sleeves still leak water inside school backpacks." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-cyan-500 transition custom-scrollbar"></textarea>
+          <div id="extraList-problemPoints" class="space-y-2"></div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：問題定義試錯歷程 (Problem Trial & Error)
+              </span>
+              <span id="revCount-problem" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-problem" placeholder="記錄痛點修正（例如：訪問5位同學後，發現除了環保外，書包弄濕才是最大痛點）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('problem', 'inputProblem')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-problem" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <div class="flex justify-between pt-3 border-t border-slate-800">
+          <button onclick="goToStep(1)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-5 py-2.5 rounded-xl transition">
+            <i class="fa-solid fa-arrow-left"></i> 上一步 (Back)
+          </button>
+          <button onclick="goToStep(3)" class="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs px-6 py-2.5 rounded-xl flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition">
+            下一步：提出解決方式 (Next: Solution) <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- STEP 3: Solution & Unique Value                                 -->
+      <!-- =============================================================== -->
+      <div id="stepPanel-3" class="step-panel glass-card rounded-2xl p-6 shadow-2xl space-y-6 hidden">
+        <div class="border-b border-slate-800 pb-4 flex flex-wrap justify-between items-start gap-3">
+          <div>
+            <span class="text-xs font-extrabold text-cyan-400 tracking-wider uppercase">Step 3 • Innovative Solution</span>
+            <h2 class="text-xl font-black text-white mt-1">解決方式與產品核心優勢 (Solution & Value)</h2>
+            <p class="text-xs text-slate-400 mt-1">規範提醒：核心概念與解決方案必須出自學生原創思考，清楚說明「如何運作」以及「為何比現有方式更好」。</p>
+          </div>
+          <button onclick="openGuidedThinking('step3')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 px-3.5 py-2 rounded-xl border border-amber-500/40 flex items-center gap-1.5 font-bold transition">
+            <i class="fa-solid fa-lightbulb text-amber-400"></i> 提問引導思考 (Guided Questions)
+          </button>
+        </div>
+
+        <!-- 3A. Solution Field + Add Feature + Revision Log -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200 flex items-center gap-2">
+              <span class="bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded text-[10px]">3A</span>
+              <span>產品運作方式與核心特色 (How It Works & Key Features)</span>
+            </label>
+            <button onclick="addExtraFieldItem('solutionFeatures')" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i> 新增產品特色/商業模式 (Add Feature)
+            </button>
+          </div>
+          <textarea id="inputSolution" rows="4" placeholder="例如: EcoDry uses a replaceable super-absorbent microfiber core with a 3-second manual spin mechanism that removes 95% of water instantly, clipping neatly onto any student backpack." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-cyan-500 transition custom-scrollbar"></textarea>
+          <div id="extraList-solutionFeatures" class="space-y-2"></div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：解決方案設計試錯歷程 (Solution Trial & Error)
+              </span>
+              <span id="revCount-solution" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-solution" placeholder="記錄產品設計如何改良（例如：原本設計需插電烘乾，後來改為免插電物理旋轉吸水，更適合校園使用）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('solution', 'inputSolution')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-solution" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <div class="flex justify-between pt-3 border-t border-slate-800">
+          <button onclick="goToStep(2)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-5 py-2.5 rounded-xl transition">
+            <i class="fa-solid fa-arrow-left"></i> 上一步 (Back)
+          </button>
+          <button onclick="goToStep(4)" class="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs px-6 py-2.5 rounded-xl flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition">
+            下一步：上傳設計圖與海報 (Next: Design & Poster) <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- STEP 4: Upload Tool Design Graphic & AI Poster                  -->
+      <!-- =============================================================== -->
+      <div id="stepPanel-4" class="step-panel glass-card rounded-2xl p-6 shadow-2xl space-y-6 hidden">
+        <div class="border-b border-slate-800 pb-4 flex flex-wrap justify-between items-start gap-3">
+          <div>
+            <span class="text-xs font-extrabold text-cyan-400 tracking-wider uppercase">Step 4 • Visual Prototype & AI Poster</span>
+            <h2 class="text-xl font-black text-white mt-1">上傳工具設計圖形與產品海報 (Prototype & Poster)</h2>
+            <p class="text-xs text-slate-400 mt-1">課程規範：必須產出產品或提案海報（可用 AI 繪圖工具生成科技感視覺），也可上傳手繪雛形圖並新增多個版本！</p>
+          </div>
+          <button onclick="openGuidedThinking('step4')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 px-3.5 py-2 rounded-xl border border-amber-500/40 flex items-center gap-1.5 font-bold transition">
+            <i class="fa-solid fa-lightbulb text-amber-400"></i> 視覺設計提問引導
+          </button>
+        </div>
+
+        <!-- 4A. Multi-Image Upload & AI Poster Generator -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200 flex items-center gap-2">
+              <span class="bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded text-[10px]">4A</span>
+              <span>工具設計圖形 / AI 產品海報上傳區 (Design & Poster Gallery)</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <button onclick="document.getElementById('posterFileInput').click()" class="text-xs bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-black px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 shadow">
+                <i class="fa-solid fa-plus"></i> 新增上傳圖形/海報 (Add Image)
+              </button>
+              <input type="file" id="posterFileInput" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+            </div>
+          </div>
+
+          <!-- Uploaded Images Gallery Grid -->
+          <div id="uploadedGalleryGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Empty state placeholder rendered by JS if 0 images -->
+          </div>
+
+          <!-- Visual Description & AI Poster Generator -->
+          <div class="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800 space-y-2.5">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <label class="text-xs font-bold text-slate-300">海報外觀亮點描述 / AI 繪圖指令 (Poster Visual Description & AI Prompt)</label>
+              <button onclick="autoFillPosterPrompt()" class="text-[11px] text-cyan-400 hover:underline font-semibold">
+                <i class="fa-solid fa-wand-sparkles"></i> 自動帶入產品資訊生成 Prompt
+              </button>
+            </div>
+            <textarea id="posterPromptText" rows="2" placeholder="描述您的設計圖與海報亮點（例如：Sleek cylindrical matte-teal capsule with a glowing moisture indicator ring and backpack carabiner），此描述將同步呈現在英文講稿中！" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-cyan-500 custom-scrollbar"></textarea>
+            <div class="flex justify-end">
+              <button onclick="generateAIPosterCard()" id="btnGenAIPoster" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2 rounded-lg transition flex items-center gap-1.5">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> 使用 AI 產生並新增海報圖卡 (Generate & Add AI Poster)
+              </button>
+            </div>
+          </div>
+
+          <!-- Synchronized Trial & Error Revision Box for Upload/Design -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：設計圖與海報視覺試錯歷程 (Design Trial & Error)
+              </span>
+              <span id="revCount-poster" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-poster" placeholder="記錄海報或設計圖修改歷程（例如：第一版手繪圖比例太厚重，第二版用 AI 調整為輕巧流線外型並加上標語）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('poster', 'posterPromptText')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-poster" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <div class="flex justify-between pt-3 border-t border-slate-800">
+          <button onclick="goToStep(3)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-5 py-2.5 rounded-xl transition">
+            <i class="fa-solid fa-arrow-left"></i> 上一步 (Back)
+          </button>
+          <button onclick="goToStep(5)" class="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs px-6 py-2.5 rounded-xl flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition">
+            下一步：產出英文講稿 (Next: Generate English Scripts) <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- STEP 5: Staged English Pitch Scripts (2-3 Styles)               -->
+      <!-- =============================================================== -->
+      <div id="stepPanel-5" class="step-panel glass-card rounded-2xl p-6 shadow-2xl space-y-6 hidden">
+        <div class="border-b border-slate-800 pb-4 flex flex-wrap justify-between items-start gap-3">
+          <div>
+            <span class="text-xs font-extrabold text-cyan-400 tracking-wider uppercase">Step 5 • Bilingual-Guided English Pitch Scripts</span>
+            <h2 class="text-xl font-black text-white mt-1">階段式英文講稿生成 (3 Styles English Pitch Scripts)</h2>
+            <p class="text-xs text-slate-400 mt-1">系統會檢查 Step 1–4 輸入資料，若尚有空白欄位將主動進行提問引導；資料完整則會將<strong>每一階段輸入內容</strong>融入 3 種英文講稿。</p>
+          </div>
+          <button onclick="handleGenerateScriptsClick()" class="bg-gradient-to-r from-cyan-400 to-indigo-500 hover:from-cyan-300 hover:to-indigo-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-lg shadow-cyan-500/20 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> 檢核資料並產出 3 種英文講稿
+          </button>
+        </div>
+
+        <!-- Live Stage Data Mapping Checklist -->
+        <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-200"><i class="fa-solid fa-diagram-project text-cyan-400 mr-1"></i> 各階段資料納入講稿檢核表 (Stage Data Mapping):</span>
+            <span id="dataCompletenessBadge" class="text-[11px] font-bold text-cyan-300">檢查中...</span>
+          </div>
+          <div id="stageMappingBadges" class="flex flex-wrap gap-2 text-[11px]">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Guided Question Prompt Box (Shown automatically if student hasn't entered enough info!) -->
+        <div id="missingDataCoachBox" class="hidden bg-amber-950/40 border border-amber-500/50 rounded-xl p-4 space-y-3">
+          <div class="flex items-start gap-2.5">
+            <i class="fa-solid fa-comments text-amber-400 text-lg mt-0.5"></i>
+            <div class="space-y-1">
+              <h3 class="text-sm font-black text-amber-200">先別急！請先回答以下思考引導提問 (Guided Thinking Prompts)</h3>
+              <p class="text-xs text-amber-100/80">偵測到部分階段尚未輸入個人想法。Shark Tank 核心理念是「講出你們自己的創意」，請先回答下方引導問題：</p>
+            </div>
+          </div>
+          <div id="missingQuestionsList" class="space-y-2.5 text-xs"></div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button onclick="saveGuidedQuickAnswers()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2 rounded-lg transition">
+              <i class="fa-solid fa-check"></i> 儲存以上想法並立即生成英文講稿
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 Script Style Tabs -->
+        <div class="flex flex-wrap border-b border-slate-800 gap-1.5">
+          <button onclick="switchScriptTab('humorous')" id="tabScript-humorous" class="px-3.5 py-2 font-bold text-xs rounded-t-xl bg-cyan-950 text-cyan-300 border-t border-x border-cyan-700 transition">
+            <i class="fa-solid fa-face-laugh-beam text-yellow-400 mr-1"></i> 版本 1: 幽默吸睛型 (Humorous & Punchy)
+          </button>
+          <button onclick="switchScriptTab('professional')" id="tabScript-professional" class="px-3.5 py-2 font-bold text-xs rounded-t-xl bg-slate-900 text-slate-400 hover:text-slate-200 border-t border-x border-transparent transition">
+            <i class="fa-solid fa-briefcase text-blue-400 mr-1"></i> 版本 2: 邏輯專業型 (Logical & Structured)
+          </button>
+          <button onclick="switchScriptTab('storytelling')" id="tabScript-storytelling" class="px-3.5 py-2 font-bold text-xs rounded-t-xl bg-slate-900 text-slate-400 hover:text-slate-200 border-t border-x border-transparent transition">
+            <i class="fa-solid fa-book-open text-emerald-400 mr-1"></i> 版本 3: 品牌故事型 (Storytelling Pitch)
+          </button>
+        </div>
+
+        <!-- Script Display & Edit Area -->
+        <div class="bg-slate-950/90 rounded-xl p-4 border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-800 pb-2.5">
+            <div class="flex items-center gap-2">
+              <span id="activeStyleTag" class="text-xs font-bold text-cyan-300 bg-cyan-950 px-2.5 py-1 rounded-full border border-cyan-800">版本 1: Humorous & Punchy (幽默亮點開場)</span>
+              <span class="text-[11px] text-slate-400"><i class="fa-regular fa-clock"></i> 約 3–4 分鐘口說</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="speakScript()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition flex items-center gap-1">
+                <i class="fa-solid fa-volume-high text-cyan-400"></i> 英文朗讀 (TTS)
+              </button>
+              <button onclick="copyCurrentScript()" class="text-xs bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                <i class="fa-solid fa-copy"></i> 複製講稿
+              </button>
+            </div>
+          </div>
+
+          <textarea id="scriptTextDisplay" rows="13" oninput="onManualScriptEdit()" class="w-full bg-slate-900 border border-slate-800 rounded-xl p-4 text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-cyan-500 custom-scrollbar" placeholder="點擊上方「檢核資料並產出 3 種英文講稿」，系統將自動把 Step 1 組別成員、Step 2 動機與痛點、Step 3 解決方案、Step 4 設計圖與海報描述完整呈現在英文講稿中！"></textarea>
+
+          <!-- Synchronized Trial & Error Revision Box for Script -->
+          <div class="bg-slate-900/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：英文講稿潤飾與口說練習紀錄 (Script Trial & Error)
+              </span>
+              <span id="revCount-script" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-script" placeholder="記錄講稿修改心得（例如：把艱澀單字換成更自然的口語，並在結尾加入幽默 Punchline）..." class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('script', 'scriptTextDisplay')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-script" class="space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <div class="flex justify-between pt-3 border-t border-slate-800">
+          <button onclick="goToStep(4)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-5 py-2.5 rounded-xl transition">
+            <i class="fa-solid fa-arrow-left"></i> 上一步 (Back)
+          </button>
+          <button onclick="goToStep(6)" class="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs px-6 py-2.5 rounded-xl flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition">
+            下一步：學習歷程檔案與繳交 (Next: Portfolio) <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- =============================================================== -->
+      <!-- STEP 6: Learning Portfolio & Submit to Teacher Backend          -->
+      <!-- =============================================================== -->
+      <div id="stepPanel-6" class="step-panel glass-card rounded-2xl p-6 shadow-2xl space-y-6 hidden">
+        <div class="border-b border-slate-800 pb-4 flex flex-wrap justify-between items-start gap-3">
+          <div>
+            <span class="text-xs font-extrabold text-cyan-400 tracking-wider uppercase">Step 6 • G11 Learning Portfolio & Submission</span>
+            <h2 class="text-xl font-black text-white mt-1">學習歷程檔案與教師後台繳交 (Portfolio & Submit)</h2>
+            <p class="text-xs text-slate-400 mt-1">參考 G11H 專案反思架構：寫出語言學習、AI 工具運用、團隊合作與最大挑戰，避免機械化的「AI 感」。</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="openGuidedThinking('reflection')" class="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 px-3 py-2 rounded-xl border border-amber-500/40 font-bold transition">
+              <i class="fa-solid fa-lightbulb"></i> 反思寫作引導
+            </button>
+            <button onclick="submitProjectToTeacher()" class="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs px-4 py-2 rounded-xl shadow-lg shadow-emerald-500/20 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-paper-plane"></i> 正式提交至教師後台 (Submit Work)
+            </button>
+          </div>
+        </div>
+
+        <!-- 6A. Skills Learned + Add + Revision Log -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200">1. 所學技能與跨領域收穫 (What I've Learned: Language & AI Skills)</label>
+            <button onclick="addExtraFieldItem('skillPoints')" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i> 新增技能收穫 (Add Skill)
+            </button>
+          </div>
+          <textarea id="inputSkills" rows="2" placeholder="例如: 學會運用 AI 繪圖工具生成科技感海報、英文 Pitch 口語結構與發音克服（如 unsustainable, prototype）、以及與組員分工協作。" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-cyan-500 custom-scrollbar"></textarea>
+          <div id="extraList-skillPoints" class="space-y-2"></div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：所學技能整理試錯紀錄 (Skills Trial & Error)
+              </span>
+              <span id="revCount-skills" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-skills" placeholder="記錄技能反思修改（例如：補充說明如何克服英文緊張與發音問題）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('skills', 'inputSkills')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-skills" class="space-y-1.5 max-h-24 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <!-- 6B. Personal Story & Reflection + Add + Revision Log -->
+        <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <label class="text-xs font-bold text-slate-200">2. 個人真實反思、最大挑戰與未來應用 (Biggest Challenge, Story & Conclusion)</label>
+            <button onclick="addExtraFieldItem('reflectionPoints')" class="text-xs bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-700/60 px-2.5 py-1 rounded-lg font-bold transition flex items-center gap-1">
+              <i class="fa-solid fa-plus"></i> 新增反思段落 (Add Reflection)
+            </button>
+          </div>
+          <textarea id="inputReflection" rows="4" placeholder="例如: 專案中最大的挑戰是在 3 分鐘內同時講清楚問題並展現幽默感。起初我們的草稿太像機器人翻譯，後來參考真實 Shark Tank 案例加入校園雨天故事後，班上同學都笑了出來，這讓我更有自信面對未來的英文簡報。" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-cyan-500 custom-scrollbar"></textarea>
+          <div id="extraList-reflectionPoints" class="space-y-2"></div>
+
+          <!-- Synchronized Trial & Error Revision Box -->
+          <div class="bg-slate-950/90 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-code-branch"></i> 修正欄：反思內容去 AI 感修改紀錄 (Reflection Trial & Error)
+              </span>
+              <span id="revCount-reflection" class="text-[10px] text-slate-400">0 筆紀錄</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="revNote-reflection" placeholder="記錄反思修改（例如：刪掉空泛形容詞，加入與組員討論衝突後的真實收穫）..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <button onclick="addRevisionEntry('reflection', 'inputReflection')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition flex items-center gap-1">
+                <i class="fa-solid fa-plus"></i> 新增修正
+              </button>
+            </div>
+            <div id="revList-reflection" class="space-y-1.5 max-h-24 overflow-y-auto custom-scrollbar text-[11px]"></div>
+          </div>
+        </div>
+
+        <!-- Live Learning Portfolio Preview Card -->
+        <div id="portfolioPreviewCard" class="bg-slate-900 rounded-2xl p-6 border border-slate-700/80 space-y-4 shadow-xl">
+          <div class="border-b border-slate-800 pb-3 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <span class="text-[11px] text-cyan-400 font-extrabold uppercase tracking-wider">G11 English Shark Tank Project • 學習歷程成果總覽</span>
+              <h3 id="pfProdTitle" class="text-lg font-black text-white mt-0.5">未命名提案 (Untitled Startup)</h3>
+            </div>
+            <span id="pfTeamBadge" class="text-xs bg-slate-800 px-3 py-1.5 rounded-full text-cyan-300 font-bold border border-slate-700">G11 | 尚未填寫組員</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div class="md:col-span-2 space-y-3">
+              <div><strong class="text-cyan-400 block">I. 發想動機 (Motivation & Background):</strong> <p id="pfMotivation" class="text-slate-300 mt-0.5 leading-relaxed">-</p></div>
+              <div><strong class="text-cyan-400 block">II. 問題與需求 (Problem & Target Need):</strong> <p id="pfProblem" class="text-slate-300 mt-0.5 leading-relaxed">-</p></div>
+              <div><strong class="text-cyan-400 block">III. 解決方案 (Innovative Solution):</strong> <p id="pfSolution" class="text-slate-300 mt-0.5 leading-relaxed">-</p></div>
+            </div>
+            <div class="bg-slate-950 rounded-xl p-3 border border-slate-800 flex flex-col items-center justify-center">
+              <span class="text-[10px] text-slate-400 font-bold mb-2">工具設計圖 / AI 海報預覽</span>
+              <img id="pfPosterThumb" class="hidden w-full h-36 object-cover rounded-lg border border-slate-700">
+              <div id="pfNoPoster" class="text-[11px] text-slate-500 text-center py-8">尚未上傳設計圖或海報</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs border-t border-slate-800 pt-3">
+            <div><strong class="text-cyan-400 block">IV. 所學技能 (Skills Learned):</strong> <p id="pfSkills" class="text-slate-300 mt-0.5 leading-relaxed">-</p></div>
+            <div><strong class="text-cyan-400 block">V. 個人真實反思 (Reflection & Conclusion):</strong> <p id="pfReflection" class="text-slate-300 mt-0.5 italic leading-relaxed">-</p></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap justify-between items-center gap-3 pt-3 border-t border-slate-800 no-print">
+          <button onclick="goToStep(5)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-5 py-2.5 rounded-xl transition">
+            <i class="fa-solid fa-arrow-left"></i> 上一步 (Back)
+          </button>
+          <div class="flex gap-2">
+            <button onclick="window.print()" class="bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl border border-slate-700 transition flex items-center gap-1.5">
+              <i class="fa-solid fa-print"></i> 列印 / 匯出 PDF
+            </button>
+            <button onclick="submitProjectToTeacher()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-xl transition flex items-center gap-1.5">
+              <i class="fa-solid fa-check-double"></i> 確認繳交並更新後台狀態
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: TEACHER ADMIN TRACKING DASHBOARD (教師追蹤後台)                 -->
+  <!-- ===================================================================== -->
+  <main id="teacherViewContainer" class="hidden flex-1 max-w-7xl w-full mx-auto p-4 lg:p-6 space-y-6">
+    <!-- Teacher Header Banner -->
+    <div class="glass-card rounded-2xl p-6 flex flex-wrap justify-between items-center gap-4 border-l-4 border-l-amber-400">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-black uppercase tracking-wider px-2.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Teacher Admin Backend</span>
+          <span id="teacherSyncModeLabel" class="text-[11px] text-emerald-400 font-semibold"><i class="fa-solid fa-circle text-[8px] mr-1"></i>即時連線追蹤中</span>
+        </div>
+        <h2 class="text-xl sm:text-2xl font-black text-white mt-1">11年級 Shark Tank 專案繳交與試錯追蹤後台</h2>
+        <p class="text-xs text-slate-400 mt-1">教師可即時檢視各組 6 階段完成度、設計海報上傳狀況、試錯修正次數（Trial & Error Logs）與英文講稿內容。</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="switchAppMode('student')" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-4 py-2.5 rounded-xl border border-slate-700 transition">
+          <i class="fa-solid fa-arrow-left mr-1"></i> 返回學生編輯畫面
+        </button>
+        <button onclick="logoutTeacherMode()" class="bg-red-950/70 hover:bg-red-900 text-red-200 text-xs font-bold px-4 py-2.5 rounded-xl border border-red-800 transition">
+          <i class="fa-solid fa-lock mr-1"></i> 鎖定並離開教師後台
+        </button>
+      </div>
+    </div>
+
+    <!-- Teacher KPI Summary Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <div class="text-xs text-slate-400 font-semibold">總追蹤組數 (Total Teams)</div>
+        <div id="kpiTotalTeams" class="text-2xl font-black text-white mt-1">0</div>
+        <div class="text-[11px] text-cyan-400 mt-1">1–2 人編制小組</div>
+      </div>
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <div class="text-xs text-slate-400 font-semibold">已完成正式繳交 (Submitted)</div>
+        <div id="kpiSubmittedTeams" class="text-2xl font-black text-emerald-400 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">可進入班內初選發表</div>
+      </div>
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <div class="text-xs text-slate-400 font-semibold">草稿進行中 (In Progress)</div>
+        <div id="kpiInProgressTeams" class="text-2xl font-black text-amber-400 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">正在編輯或生成講稿</div>
+      </div>
+      <div class="glass-card rounded-2xl p-4 border border-slate-800">
+        <div class="text-xs text-slate-400 font-semibold">累積試錯修正總數 (Revisions)</div>
+        <div id="kpiTotalRevisions" class="text-2xl font-black text-indigo-400 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">學習歷程迭代軌跡</div>
+      </div>
+    </div>
+
+    <!-- Filter & Search Bar -->
+    <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold text-slate-300"><i class="fa-solid fa-filter text-cyan-400 mr-1"></i>狀態篩選:</span>
+        <select id="teacherStatusFilter" onchange="renderTeacherDashboard()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500">
+          <option value="ALL">全部組別 (All Teams)</option>
+          <option value="SUBMITTED">已正式繳交 (Submitted)</option>
+          <option value="IN_PROGRESS">草稿進行中 (In Progress)</option>
+          <option value="NEEDS_HELP">待引導/未完成 (Needs Guidance)</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-2 w-full sm:w-auto">
+        <input type="text" id="teacherSearchInput" oninput="renderTeacherDashboard()" placeholder="搜尋班級、學生姓名或產品名稱..." class="w-full sm:w-64 bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500">
+      </div>
+    </div>
+
+    <!-- Student Progress Table -->
+    <div class="glass-card rounded-2xl overflow-hidden border border-slate-800 shadow-xl">
+      <div class="overflow-x-auto custom-scrollbar">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-900/95 border-b border-slate-800 text-[11px] uppercase text-slate-400 font-extrabold">
+              <th class="p-4">班級組別 & 成員 (Team)</th>
+              <th class="p-4">提案名稱 (Product)</th>
+              <th class="p-4">6階段完成度燈號 (Steps 1–6)</th>
+              <th class="p-4 text-center">設計海報</th>
+              <th class="p-4 text-center">試錯修正數</th>
+              <th class="p-4">繳交狀態 (Status)</th>
+              <th class="p-4 text-right">教師檢閱操作</th>
+            </tr>
+          </thead>
+          <tbody id="teacherTeamsTableBody" class="divide-y divide-slate-800/80 text-xs">
+            <!-- Rows populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: Guided Thinking & Socratic Prompts                           -->
+  <!-- ===================================================================== -->
+  <div id="guidedModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <h3 class="text-base font-black text-white flex items-center gap-2">
+          <i class="fa-solid fa-lightbulb text-amber-400"></i> <span id="guidedModalTitle">提問引導思考 (Guided Questions)</span>
+        </h3>
+        <button onclick="toggleModal('guidedModal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="guidedModalBody" class="text-xs text-slate-300 space-y-3 leading-relaxed max-h-[60vh] overflow-y-auto custom-scrollbar"></div>
+      <div class="pt-2 flex justify-end">
+        <button onclick="toggleModal('guidedModal')" class="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition">我得到靈感了，開始輸入！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: Course Rules & Timeline                                      -->
+  <!-- ===================================================================== -->
+  <div id="timelineModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto custom-scrollbar">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <h3 class="text-base font-black text-white flex items-center gap-2">
+          <i class="fa-solid fa-calendar-days text-cyan-400"></i> G11 Shark Tank 專案規範與兩週時程表
+        </h3>
+        <button onclick="toggleModal('timelineModal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="text-xs space-y-4 text-slate-300">
+        <div class="bg-cyan-950/50 p-3.5 rounded-xl border border-cyan-800/60 space-y-1.5">
+          <strong class="text-cyan-300 block font-bold">📌 會議決議核心規範 (Project Rules)：</strong>
+          <ul class="list-disc list-inside space-y-1">
+            <li><strong>分組人數：</strong>每組 1 至 2 人（避免 3 人以上出現搭便車現象）。</li>
+            <li><strong>簡報時間：</strong>每組英文口頭簡報 3 至 5 分鐘，接續 Q&A 問答。</li>
+            <li><strong>AI 協作原則：</strong>海報規定使用 AI 繪圖工具生成；講稿可用 AI 輔助架構與亮點，但<strong>核心問題與解方必須出自學生自身</strong>。</li>
+            <li><strong>學習歷程重點：</strong>不列入正式定期考成績，鼓勵創意；反思需包含個人真實故事，避免機械化「AI 感」。</li>
+          </ul>
+        </div>
+        <div class="space-y-2">
+          <strong class="text-white block font-bold">📅 兩週（6 堂課）執行進度：</strong>
+          <div class="space-y-1.5 text-[11px]">
+            <div class="p-2.5 bg-slate-800/70 rounded-lg flex justify-between"><span class="text-cyan-400 font-bold">Block 1 (Day 1)</span><span>Project Orientation, 1-2人分組, Brainstorming & Problem</span></div>
+            <div class="p-2.5 bg-slate-800/70 rounded-lg flex justify-between"><span class="text-cyan-400 font-bold">Block 2 (Day 2)</span><span>Solution 解決方式發想與核心價值確立</span></div>
+            <div class="p-2.5 bg-amber-950/50 border border-amber-700/50 rounded-lg flex justify-between text-amber-200"><span class="text-amber-400 font-bold">Block 3 (Day 3) ★</span><span>AI 海報生成 + 工具雛形圖 + 英文講稿初稿上傳</span></div>
+            <div class="p-2.5 bg-slate-800/70 rounded-lg flex justify-between"><span class="text-cyan-400 font-bold">Block 4 (Day 4)</span><span>Preliminary Phase 班內初選與口說練習</span></div>
+            <div class="p-2.5 bg-slate-800/70 rounded-lg flex justify-between"><span class="text-cyan-400 font-bold">Block 5 (Day 5)</span><span>Cross-class Stage 跨班精選發表 & 同儕投資投票</span></div>
+            <div class="p-2.5 bg-slate-800/70 rounded-lg flex justify-between"><span class="text-cyan-400 font-bold">Block 6 (Day 6)</span><span>Learning Portfolio 學習歷程檔案反思與定稿</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: Teacher Team Inspection Modal (檢視學生作業詳情與評語)         -->
+  <!-- ===================================================================== -->
+  <div id="teacherInspectModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <div>
+          <span class="text-[10px] font-bold text-amber-400 uppercase">Teacher Inspection & Feedback</span>
+          <h3 id="inspectTeamHeader" class="text-lg font-black text-white">組別作業詳情檢閱</h3>
+        </div>
+        <button onclick="toggleModal('teacherInspectModal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="inspectTeamBody" class="space-y-4 text-xs text-slate-300"></div>
+      <div class="border-t border-slate-800 pt-3 space-y-2">
+        <label class="text-xs font-bold text-amber-300 block"><i class="fa-solid fa-comment-dots mr-1"></i> 教師講評與 Shark 投資建議 (Teacher Feedback):</label>
+        <div class="flex gap-2">
+          <input type="text" id="teacherFeedbackInput" placeholder="輸入給該組學生的回饋或鼓勵..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+          <button onclick="saveTeacherFeedback()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition">儲存評語</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: Custom Confirmation Dialog (Replaces confirm)              -->
+  <!-- ===================================================================== -->
+  <div id="confirmModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <h3 class="text-base font-black text-white flex items-center gap-2">
+        <i class="fa-solid fa-triangle-exclamation text-amber-400"></i> 確認操作 (Confirm)
+      </h3>
+      <p id="confirmModalMessage" class="text-xs text-slate-300 leading-relaxed">確定要執行此動作嗎？</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="toggleModal('confirmModal')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-4 py-2 rounded-xl">取消</button>
+        <button id="confirmModalOkBtn" class="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-4 py-2 rounded-xl">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 5: Teacher Authentication Gate (教師後台驗證視窗)                 -->
+  <!-- ===================================================================== -->
+  <div id="teacherLoginModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+        <h3 class="text-base font-black text-white flex items-center gap-2">
+          <i class="fa-solid fa-shield-halved text-amber-400"></i> 教師後台權限驗證 (Teacher Access)
+        </h3>
+        <button onclick="toggleModal('teacherLoginModal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        此區域僅限授課教師檢閱各組進度與評分。學生端無權限存取其他組別資料。
+      </p>
+      <div class="space-y-1.5">
+        <label class="text-xs font-bold text-amber-300 block">請輸入教師驗證碼 (Teacher Passcode):</label>
+        <input type="password" id="teacherPasscodeInput" onkeydown="if(event.key==='Enter') verifyTeacherPasscode()" placeholder="輸入教師專屬驗證碼..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="toggleModal('teacherLoginModal')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-4 py-2 rounded-xl">取消</button>
+        <button onclick="verifyTeacherPasscode()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition">驗證並進入後台</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC & FIREBASE CLOUD SYNC                               -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Global State
+    const appState = {
+      mode: 'student',
+      isTeacherAuthenticated: false,
+      teacherUnsubscribe: null,
+      currentStep: 1,
+      sessionId: 'team_' + Math.random().toString(36).substring(2, 10),
+      userId: null,
+      db: null,
+      appId: typeof __app_id !== 'undefined' ? __app_id : 'g11-shark-tank-studio',
+      isCloudReady: false,
+      submissionStatus: 'IN_PROGRESS', // IN_PROGRESS | SUBMITTED
+      teacherFeedback: '',
+      members: [''], // index 0 is inputMember1, index 1+ are dynamically added
+      extraItems: {
+        groupNotes: [],
+        productTaglines: [],
+        motivationPoints: [],
+        problemPoints: [],
+        solutionFeatures: [],
+        skillPoints: [],
+        reflectionPoints: []
+      },
+      revisions: {
+        classGroup: [],
+        members: [],
+        productName: [],
+        motivation: [],
+        problem: [],
+        solution: [],
+        poster: [],
+        script: [],
+        skills: [],
+        reflection: []
+      },
+      uploadedImages: [], // Array of { id, title, dataUrl, timestamp }
+      generatedScripts: {
+        humorous: '',
+        professional: '',
+        storytelling: ''
+      },
+      activeScriptTab: 'humorous',
+      allTeamsMap: {}, // Map of teamId -> teamData for Teacher Dashboard
+      inspectingTeamId: null
+    };
+
+    // Pre-populated G11 Sample Teams for Teacher Dashboard Demonstration
+    const sampleTeacherTeams = {
+      'sample_g11_01': {
+        id: 'sample_g11_01',
+        classGroup: 'G11-H Group 01',
+        members: ['Chloe Wang 王語涵', 'Ethan Lin 林子軒'],
+        productName: 'FocusClip AI (自習課防干擾專注夾)',
+        motivation: 'During evening self-study at school, background chatter and hallway noise make it hard for G11 students to concentrate on English reading.',
+        problem: 'Noise-canceling headphones are expensive and banned in some study halls, while foam earplugs block important teacher announcements.',
+        solution: 'A lightweight smart collar clip that emits subtle white-noise masking while using voice-recognition to let teacher announcements pass through clearly.',
+        posterPromptText: 'Minimalist matte-black and neon-cyan wearable clip attached to a high school uniform collar, sleek 3D product poster.',
+        uploadedImages: [{
+          id: 'img_s1',
+          title: 'AI Tech Poster v2',
+          dataUrl: createSvgPosterDataUrl('FocusClip AI', 'Smart Study Hall Noise Masker')
+        }],
+        generatedScripts: {
+          humorous: '"Hello Sharks! Have you ever tried memorizing 50 English vocabulary words while someone next to you clicks their pen 100 times a minute? We are Chloe Wang and Ethan Lin from G11-H Group 01, and we built FocusClip AI..."',
+          professional: '"Good morning Sharks. We are Chloe Wang and Ethan Lin from G11-H Group 01 presenting FocusClip AI..."',
+          storytelling: '"Last Tuesday at 7 PM in our study hall, we realized a major problem..."'
+        },
+        skills: 'Learned how to refine AI image prompts and structure a 3-minute persuasive English pitch.',
+        reflection: 'At first our prototype looked too bulky like a walkie-talkie. After testing with classmates, we redesigned it as a tiny collar clip.',
+        revisions: {
+          productName: [{ ver: 1, time: '10:15', note: '從 QuietBox 改名為 FocusClip AI，更符合穿戴式設計', snapshot: 'FocusClip AI' }],
+          solution: [{ ver: 1, time: '10:42', note: '新增「老師廣播自動穿透」功能，解決自習課聽不到通知的疑慮', snapshot: 'Smart collar clip...' }],
+          poster: [{ ver: 1, time: '11:05', note: '第二版海報加入制服領口配戴示意圖', snapshot: 'Matte-black wearable clip' }]
+        },
+        submissionStatus: 'SUBMITTED',
+        teacherFeedback: '非常貼近高二晚自習真實痛點！英文講稿的開場很有幽默感，建議進入跨班發表。',
+        updatedAt: 'Today 11:20'
+      },
+      'sample_g11_02': {
+        id: 'sample_g11_02',
+        classGroup: 'G11-2 Group 04',
+        members: ['Mia Chen 陳品妤'],
+        productName: 'BentoHeat Solar Pouch (午餐便當保溫太陽能袋)',
+        motivation: 'School steam boxes often overcook vegetables into mushy yellow leaves, making students skip lunch or order unhealthy snacks.',
+        problem: 'Students want warm, fresh-tasting homemade lunches at noon without waiting in long microwave lines.',
+        solution: 'An insulated lunch pouch lined with flexible solar-thermal fabric that charges on the classroom windowsill during morning classes.',
+        posterPromptText: 'Eco-friendly solar lunch pouch glowing with warm amber solar cells on a sunlit classroom desk, modern product design.',
+        uploadedImages: [],
+        generatedScripts: { humorous: '', professional: '', storytelling: '' },
+        skills: 'Market survey among 15 classmates.',
+        reflection: '',
+        revisions: {
+          motivation: [{ ver: 1, time: '09:30', note: '聚焦在蒸飯箱把青菜蒸黃的共鳴經驗', snapshot: 'School steam boxes...' }]
+        },
+        submissionStatus: 'IN_PROGRESS',
+        teacherFeedback: '',
+        updatedAt: 'Today 09:45'
+      }
+    };
+
+    // Initialize App on Load
+    window.addEventListener('DOMContentLoaded', async () => {
+      renderUploadedGallery();
+      renderAllRevisionLists();
+      updateStageMappingChecklist();
+      updatePortfolioLivePreview();
+      attachAutoSaveListeners();
+
+      // Initialize Firebase if config is present (Student only accesses own record by default)
+      await initCloudSync();
+
+      // Check if URL explicitly contains ?role=teacher to prompt teacher verification
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('role') === 'teacher') {
+        openTeacherLoginModal();
+      }
+    });
+
+    // Initialize Firebase Auth & Firestore (Following STRICT RULES 1, 2, 3)
+    async function initCloudSync() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          updateSaveBadge('本機即時自動儲存 (Live Memory Sync)', 'emerald');
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // RULE 3: Auth before queries
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        appState.userId = auth.currentUser?.uid || appState.sessionId;
+        appState.sessionId = appState.userId;
+        appState.db = db;
+        appState.isCloudReady = true;
+
+        updateSaveBadge('雲端自動儲存已連線 (Cloud Sync Active)', 'emerald');
+
+        // Student Mode Security: ONLY fetch this student's own document, never other students' records
+        const ownDocRef = doc(db, 'artifacts', appState.appId, 'public', 'data', 'shark_tank_teams', appState.sessionId);
+        const ownSnap = await getDoc(ownDocRef);
+        if (ownSnap.exists() && !appState.hasUserEditedLocally) {
+          restoreTeamStateFromData(ownSnap.data());
+        }
+
+      } catch (err) {
+        console.warn('Cloud sync fallback to in-memory mode:', err);
+        updateSaveBadge('即時自動儲存就緒 (Auto-Save Ready)', 'emerald');
+      }
+    }
+
+    // Load all teams ONLY when Teacher is authenticated
+    function startTeacherCloudSubscription() {
+      if (!appState.isTeacherAuthenticated) return;
+      Object.assign(appState.allTeamsMap, sampleTeacherTeams);
+      syncCurrentTeamToTeacherMap();
+
+      if (appState.isCloudReady && appState.db && !appState.teacherUnsubscribe) {
+        const teamsCol = collection(appState.db, 'artifacts', appState.appId, 'public', 'data', 'shark_tank_teams');
+        appState.teacherUnsubscribe = onSnapshot(teamsCol, (snapshot) => {
+          if (!appState.isTeacherAuthenticated) return;
+          snapshot.forEach((docSnap) => {
+            appState.allTeamsMap[docSnap.id] = docSnap.data();
+          });
+          renderTeacherDashboard();
+        }, (err) => {
+          console.warn('Teacher snapshot listener warning:', err);
+        });
+      }
+      renderTeacherDashboard();
+    }
+
+    // Teacher Authentication & Access Control
+    window.openTeacherLoginModal = function() {
+      if (appState.isTeacherAuthenticated) {
+        switchAppMode('teacher');
+        return;
+      }
+      const inp = document.getElementById('teacherPasscodeInput');
+      if (inp) inp.value = '';
+      toggleModal('teacherLoginModal');
+    };
+
+    window.verifyTeacherPasscode = function() {
+      const val = document.getElementById('teacherPasscodeInput')?.value.trim();
+      if (val === 'G11SHARK') {
+        appState.isTeacherAuthenticated = true;
+        toggleModal('teacherLoginModal');
+        document.getElementById('teacherModeSwitcherBar')?.classList.remove('hidden');
+        startTeacherCloudSubscription();
+        switchAppMode('teacher');
+        showToast('教師身分驗證通過！已開啟追蹤後台。', 'success');
+      } else {
+        showToast('驗證碼錯誤！學生端無法存取教師後台與其他組別資料。', 'warning');
+      }
+    };
+
+    window.logoutTeacherMode = function() {
+      appState.isTeacherAuthenticated = false;
+      if (appState.teacherUnsubscribe) {
+        appState.teacherUnsubscribe();
+        appState.teacherUnsubscribe = null;
+      }
+      appState.allTeamsMap = {};
+      document.getElementById('teacherModeSwitcherBar')?.classList.add('hidden');
+      switchAppMode('student');
+      showToast('已鎖定並退出教師後台，目前為純學生作業模式。', 'info');
+    };
+
+    // Debounced Auto-Save Function
+    let autoSaveTimeout = null;
+    function triggerAutoSave() {
+      appState.hasUserEditedLocally = true;
+      updateSaveBadge('正在自動儲存...', 'amber');
+      updateStageMappingChecklist();
+      updatePortfolioLivePreview();
+      if (appState.isTeacherAuthenticated) {
+        syncCurrentTeamToTeacherMap();
+      }
+
+      clearTimeout(autoSaveTimeout);
+      autoSaveTimeout = setTimeout(async () => {
+        const payload = collectCurrentTeamData();
+        if (appState.isCloudReady && appState.db && appState.userId) {
+          try {
+            const docRef = doc(appState.db, 'artifacts', appState.appId, 'public', 'data', 'shark_tank_teams', appState.sessionId);
+            await setDoc(docRef, payload, { merge: true });
+            updateSaveBadge('已自動儲存至雲端 (Saved)', 'emerald');
+          } catch (e) {
+            console.warn('Cloud auto-save error:', e);
+            updateSaveBadge('已自動儲存 (Local Session)', 'emerald');
+          }
+        } else {
+          updateSaveBadge('已自動儲存 (Auto-Saved)', 'emerald');
+        }
+        if (appState.isTeacherAuthenticated) {
+          renderTeacherDashboard();
+        }
+      }, 600);
+    }
+
+    function syncCurrentTeamToTeacherMap() {
+      const current = collectCurrentTeamData();
+      if (!current.classGroup) current.classGroup = 'G11 (編輯中組別)';
+      if (current.members.length === 0) current.members = ['尚未輸入組員'];
+      if (!current.productName) current.productName = '未命名提案';
+      appState.allTeamsMap[appState.sessionId] = current;
+    }
+
+    function updateSaveBadge(text, color) {
+      const badge = document.getElementById('autoSaveBadge');
+      const label = document.getElementById('autoSaveStatusText');
+      if (!badge || !label) return;
+      label.innerText = text;
+      if (color === 'amber') {
+        badge.className = 'flex items-center space-x-1.5 text-xs bg-amber-950/70 text-amber-300 border border-amber-700/60 px-3 py-1.5 rounded-xl transition-all';
+      } else {
+        badge.className = 'flex items-center space-x-1.5 text-xs bg-emerald-950/70 text-emerald-300 border border-emerald-800/60 px-3 py-1.5 rounded-xl transition-all';
+      }
+    }
+
+    function collectCurrentTeamData() {
+      const m1 = document.getElementById('inputMember1')?.value.trim();
+      if (m1 !== undefined) appState.members[0] = m1;
+
+      return {
+        id: appState.sessionId,
+        classGroup: document.getElementById('inputClassGroup')?.value.trim() || '',
+        members: appState.members.map(m => m.trim()).filter(Boolean),
+        productName: document.getElementById('inputProductName')?.value.trim() || '',
+        motivation: document.getElementById('inputMotivation')?.value.trim() || '',
+        problem: document.getElementById('inputProblem')?.value.trim() || '',
+        solution: document.getElementById('inputSolution')?.value.trim() || '',
+        posterPromptText: document.getElementById('posterPromptText')?.value.trim() || '',
+        uploadedImages: appState.uploadedImages || [],
+        generatedScripts: appState.generatedScripts || { humorous: '', professional: '', storytelling: '' },
+        skills: document.getElementById('inputSkills')?.value.trim() || '',
+        reflection: document.getElementById('inputReflection')?.value.trim() || '',
+        extraItems: appState.extraItems,
+        revisions: appState.revisions,
+        submissionStatus: appState.submissionStatus,
+        teacherFeedback: appState.teacherFeedback || '',
+        updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+    }
+
+    function restoreTeamStateFromData(data) {
+      if (!data) return;
+      if (document.getElementById('inputClassGroup')) document.getElementById('inputClassGroup').value = data.classGroup || '';
+      if (document.getElementById('inputProductName')) document.getElementById('inputProductName').value = data.productName || '';
+      if (document.getElementById('inputMotivation')) document.getElementById('inputMotivation').value = data.motivation || '';
+      if (document.getElementById('inputProblem')) document.getElementById('inputProblem').value = data.problem || '';
+      if (document.getElementById('inputSolution')) document.getElementById('inputSolution').value = data.solution || '';
+      if (document.getElementById('posterPromptText')) document.getElementById('posterPromptText').value = data.posterPromptText || '';
+      if (document.getElementById('inputSkills')) document.getElementById('inputSkills').value = data.skills || '';
+      if (document.getElementById('inputReflection')) document.getElementById('inputReflection').value = data.reflection || '';
+
+      if (Array.isArray(data.members) && data.members.length > 0) {
+        appState.members = [...data.members];
+        renderMembersInputs();
+      }
+      if (data.extraItems) {
+        Object.assign(appState.extraItems, data.extraItems);
+        Object.keys(appState.extraItems).forEach(renderExtraFieldItems);
+      }
+      if (data.revisions) {
+        Object.assign(appState.revisions, data.revisions);
+        renderAllRevisionLists();
+      }
+      if (Array.isArray(data.uploadedImages)) {
+        appState.uploadedImages = data.uploadedImages;
+        renderUploadedGallery();
+      }
+      if (data.generatedScripts) {
+        Object.assign(appState.generatedScripts, data.generatedScripts);
+        switchScriptTab(appState.activeScriptTab);
+      }
+      if (data.submissionStatus) {
+        appState.submissionStatus = data.submissionStatus;
+        updateSubmissionBadgeUI();
+      }
+      if (data.teacherFeedback) {
+        appState.teacherFeedback = data.teacherFeedback;
+      }
+
+      updateStageMappingChecklist();
+      updatePortfolioLivePreview();
+    }
+
+    function attachAutoSaveListeners() {
+      const ids = [
+        'inputClassGroup', 'inputMember1', 'inputProductName',
+        'inputMotivation', 'inputProblem', 'inputSolution',
+        'posterPromptText', 'inputSkills', 'inputReflection'
+      ];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', triggerAutoSave);
+      });
+    }
+
+    // =========================================================================
+    // VIEW & STEP NAVIGATION
+    // =========================================================================
+    window.switchAppMode = function(mode) {
+      // Strictly block students from switching to teacher view
+      if (mode === 'teacher' && !appState.isTeacherAuthenticated) {
+        openTeacherLoginModal();
+        return;
+      }
+
+      appState.mode = mode;
+      const studentView = document.getElementById('studentViewContainer');
+      const teacherView = document.getElementById('teacherViewContainer');
+      const btnStudent = document.getElementById('btnModeStudent');
+      const btnTeacher = document.getElementById('btnModeTeacher');
+
+      if (mode === 'student') {
+        studentView.classList.remove('hidden');
+        teacherView.classList.add('hidden');
+        btnStudent.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 transition flex items-center gap-1.5';
+        btnTeacher.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition flex items-center gap-1.5';
+      } else {
+        syncCurrentTeamToTeacherMap();
+        renderTeacherDashboard();
+        studentView.classList.add('hidden');
+        teacherView.classList.remove('hidden');
+        btnTeacher.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-400 text-slate-950 transition flex items-center gap-1.5';
+        btnStudent.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition flex items-center gap-1.5';
+      }
+    };
+
+    window.goToStep = function(stepNum) {
+      appState.currentStep = stepNum;
+      for (let i = 1; i <= 6; i++) {
+        const panel = document.getElementById(`stepPanel-${i}`);
+        const nav = document.getElementById(`stepNav-${i}`);
+        if (panel) panel.classList.add('hidden');
+        if (nav) {
+          nav.className = 'w-full text-left p-3 rounded-xl border border-slate-800 hover:border-slate-700 bg-slate-900/50 text-slate-400 transition flex items-start space-x-3';
+          nav.querySelector('div').className = 'w-7 h-7 rounded-lg bg-slate-800 text-slate-300 font-bold flex items-center justify-center text-xs shrink-0 mt-0.5';
+        }
+      }
+      const activePanel = document.getElementById(`stepPanel-${stepNum}`);
+      const activeNav = document.getElementById(`stepNav-${stepNum}`);
+      if (activePanel) activePanel.classList.remove('hidden');
+      if (activeNav) {
+        activeNav.className = 'w-full text-left p-3 rounded-xl border transition flex items-start space-x-3 bg-cyan-950/50 border-cyan-500/60 text-cyan-100';
+        activeNav.querySelector('div').className = 'w-7 h-7 rounded-lg bg-cyan-400 text-slate-950 font-black flex items-center justify-center text-xs shrink-0 mt-0.5';
+      }
+
+      document.getElementById('progressBar').style.width = `${(stepNum / 6) * 100}%`;
+      document.getElementById('overallProgressText').innerText = `Step ${stepNum} / 6`;
+
+      updateStageMappingChecklist();
+      updatePortfolioLivePreview();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    // =========================================================================
+    // DYNAMIC INPUT ADDITION FEATURES (組員與各階段欄位新增功能)
+    // =========================================================================
+    window.addMemberInput = function() {
+      if (appState.members.length >= 2) {
+        showToast('依課程規範，每組最多 2 人（避免搭便車現象）！若需特殊調整請記錄於修正欄。', 'warning');
+        return;
+      }
+      appState.members.push('');
+      renderMembersInputs();
+      triggerAutoSave();
+      showToast('已新增第 2 位組員欄位！', 'success');
+    };
+
+    window.removeMemberInput = function(index) {
+      if (index === 0) return;
+      appState.members.splice(index, 1);
+      renderMembersInputs();
+      triggerAutoSave();
+    };
+
+    function renderMembersInputs() {
+      const container = document.getElementById('membersListContainer');
+      if (!container) return;
+      container.innerHTML = appState.members.map((val, idx) => `
+        <div class="flex gap-2 items-center">
+          <span class="text-xs font-bold text-slate-400 w-16 shrink-0">組員 ${idx + 1}:</span>
+          <input type="text" id="${idx === 0 ? 'inputMember1' : 'inputMember_' + idx}" value="${escapeHtml(val)}"
+            oninput="updateMemberVal(${idx}, this.value)"
+            placeholder="${idx === 0 ? '英文與中文姓名，例如: Alex Chen 陳宇翔' : '第 2 位組員姓名，例如: Jamie Lin 林佳穎'}"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 transition">
+          ${idx > 0 ? `<button onclick="removeMemberInput(${idx})" class="text-slate-500 hover:text-red-400 px-2 py-1 text-xs" title="移除組員"><i class="fa-solid fa-trash"></i></button>` : ''}
+        </div>
+      `).join('');
+    }
+
+    window.updateMemberVal = function(idx, val) {
+      appState.members[idx] = val;
+      triggerAutoSave();
+    };
+
+    // Add Extra Sub-Items to Any Stage Field
+    window.addExtraFieldItem = function(categoryKey) {
+      if (!appState.extraItems[categoryKey]) appState.extraItems[categoryKey] = [];
+      appState.extraItems[categoryKey].push('');
+      renderExtraFieldItems(categoryKey);
+      triggerAutoSave();
+      showToast('已新增補充輸入欄位！內容將同步納入英文講稿中。', 'success');
+    };
+
+    window.updateExtraFieldItem = function(categoryKey, idx, val) {
+      appState.extraItems[categoryKey][idx] = val;
+      triggerAutoSave();
+    };
+
+    window.removeExtraFieldItem = function(categoryKey, idx) {
+      appState.extraItems[categoryKey].splice(idx, 1);
+      renderExtraFieldItems(categoryKey);
+      triggerAutoSave();
+    };
+
+    function renderExtraFieldItems(categoryKey) {
+      const container = document.getElementById(`extraList-${categoryKey}`);
+      if (!container) return;
+      const items = appState.extraItems[categoryKey] || [];
+      const placeholders = {
+        groupNotes: '補充小組分工角色（例如：Presenter A: Hook & Problem / Presenter B: Solution & Demo）',
+        productTaglines: '補充英文品牌標語（例如：Stay Dry, Stay Green!）',
+        motivationPoints: '補充另一項生活觀察或數據支持...',
+        problemPoints: '補充另一個痛點細節或現有競品缺陷...',
+        solutionFeatures: '補充產品獨特賣點（USP）或價格/商業模式...',
+        skillPoints: '補充另一項學到的英文詞彙或簡報技巧...',
+        reflectionPoints: '補充未來應用方向或給下一屆學弟妹的建議...'
+      };
+      container.innerHTML = items.map((val, idx) => `
+        <div class="flex gap-2 items-center">
+          <span class="text-[11px] font-bold text-cyan-400 shrink-0">+ 補充 ${idx + 1}:</span>
+          <input type="text" value="${escapeHtml(val)}"
+            oninput="updateExtraFieldItem('${categoryKey}', ${idx}, this.value)"
+            placeholder="${placeholders[categoryKey] || '輸入補充內容...'}"
+            class="flex-1 bg-slate-950 border border-cyan-800/60 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400">
+          <button onclick="removeExtraFieldItem('${categoryKey}', ${idx})" class="text-slate-500 hover:text-red-400 px-2 py-1 text-xs" title="刪除此補充欄">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // SYNCHRONIZED TRIAL & ERROR REVISION LOGS (修正欄新增功能)
+    // =========================================================================
+    window.addRevisionEntry = function(revKey, sourceInputId) {
+      const noteInput = document.getElementById(`revNote-${revKey}`);
+      const noteText = noteInput?.value.trim() || '';
+
+      let snapshotText = '';
+      if (sourceInputId === 'members') {
+        snapshotText = appState.members.filter(Boolean).join(' & ') || '(尚未填寫組員)';
+      } else {
+        const srcEl = document.getElementById(sourceInputId);
+        snapshotText = srcEl?.value.trim() || '(目前主欄位為空白)';
+      }
+
+      if (!noteText && snapshotText.startsWith('(')) {
+        showToast('請先在主欄位輸入內容，或在修正欄寫下調整原因再按「新增修正」！', 'warning');
+        return;
+      }
+
+      if (!appState.revisions[revKey]) appState.revisions[revKey] = [];
+      const nextVer = appState.revisions[revKey].length + 1;
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      appState.revisions[revKey].unshift({
+        ver: nextVer,
+        time: nowTime,
+        note: noteText || '記錄版本快照 (Version Snapshot)',
+        snapshot: snapshotText
+      });
+
+      if (noteInput) noteInput.value = '';
+      renderRevisionList(revKey);
+      triggerAutoSave();
+      showToast(`已新增第 ${nextVer} 筆試錯修正紀錄 (Ver ${nextVer})！`, 'success');
+    };
+
+    window.restoreRevisionSnapshot = function(revKey, idx) {
+      const entry = appState.revisions[revKey]?.[idx];
+      if (!entry || !entry.snapshot || entry.snapshot.startsWith('(')) return;
+
+      const fieldMap = {
+        classGroup: 'inputClassGroup',
+        productName: 'inputProductName',
+        motivation: 'inputMotivation',
+        problem: 'inputProblem',
+        solution: 'inputSolution',
+        poster: 'posterPromptText',
+        script: 'scriptTextDisplay',
+        skills: 'inputSkills',
+        reflection: 'inputReflection'
+      };
+
+      if (revKey === 'members') {
+        appState.members = entry.snapshot.split('&').map(s => s.trim());
+        renderMembersInputs();
+      } else if (fieldMap[revKey]) {
+        const el = document.getElementById(fieldMap[revKey]);
+        if (el) el.value = entry.snapshot;
+      }
+      triggerAutoSave();
+      showToast(`已還原至 Ver ${entry.ver} 的內容！`, 'info');
+    };
+
+    function renderRevisionList(revKey) {
+      const listEl = document.getElementById(`revList-${revKey}`);
+      const countEl = document.getElementById(`revCount-${revKey}`);
+      const entries = appState.revisions[revKey] || [];
+      if (countEl) countEl.innerText = `${entries.length} 筆紀錄`;
+      if (!listEl) return;
+
+      if (entries.length === 0) {
+        listEl.innerHTML = `<p class="text-slate-500 italic text-[11px]">尚無試錯修正紀錄。在上方修正欄輸入調整心得並點擊「+ 新增修正」即可保留學習歷程軌跡。</p>`;
+        return;
+      }
+
+      listEl.innerHTML = entries.map((item, idx) => `
+        <div class="bg-slate-900 border border-slate-800 rounded-lg p-2 flex flex-wrap justify-between items-center gap-2">
+          <div class="space-y-0.5 flex-1 min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-indigo-400 font-bold">Ver ${item.ver}</span>
+              <span class="text-slate-500 text-[10px]">[${item.time}]</span>
+              <span class="text-amber-300 font-semibold truncate">${escapeHtml(item.note)}</span>
+            </div>
+            <div class="text-slate-400 truncate text-[10px]">內容快照: ${escapeHtml(item.snapshot)}</div>
+          </div>
+          <button onclick="restoreRevisionSnapshot('${revKey}', ${idx})" class="text-[10px] bg-slate-800 hover:bg-indigo-900 text-indigo-300 px-2 py-1 rounded border border-slate-700 shrink-0 transition">
+            還原此版
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function renderAllRevisionLists() {
+      Object.keys(appState.revisions).forEach(renderRevisionList);
+    }
+
+    // =========================================================================
+    // STEP 4: MULTI-IMAGE UPLOAD & AI POSTER GENERATION
+    // =========================================================================
+    window.handleImageUpload = function(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          // Compress image via Canvas so Firestore stays well under 1MB
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 480;
+          const scale = Math.min(1, MAX_WIDTH / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+
+          const verNum = appState.uploadedImages.length + 1;
+          appState.uploadedImages.push({
+            id: 'img_' + Date.now(),
+            title: `設計圖 / 海報 Ver ${verNum} (${file.name.substring(0, 18)})`,
+            dataUrl: compressedDataUrl,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          });
+
+          renderUploadedGallery();
+          triggerAutoSave();
+          showToast(`已成功新增設計圖/海報 (Ver ${verNum})！`, 'success');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    };
+
+    window.removeUploadedImage = function(idx) {
+      appState.uploadedImages.splice(idx, 1);
+      renderUploadedGallery();
+      triggerAutoSave();
+    };
+
+    function renderUploadedGallery() {
+      const grid = document.getElementById('uploadedGalleryGrid');
+      if (!grid) return;
+
+      if (appState.uploadedImages.length === 0) {
+        grid.innerHTML = `
+          <div onclick="document.getElementById('posterFileInput').click()" class="sm:col-span-2 border-2 border-dashed border-slate-700 hover:border-cyan-500 rounded-xl p-6 text-center cursor-pointer bg-slate-950/60 transition group">
+            <i class="fa-solid fa-cloud-arrow-up text-3xl text-slate-500 group-hover:text-cyan-400 transition mb-2"></i>
+            <p class="text-xs font-bold text-slate-300">點擊此處上傳工具設計圖形或 AI 產品海報</p>
+            <p class="text-[11px] text-slate-500 mt-1">支援多圖新增，完整保留原型演進紀錄 (PNG, JPG, WEBP)</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = appState.uploadedImages.map((imgObj, idx) => `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between group">
+          <div class="relative h-44 bg-slate-900 flex items-center justify-center overflow-hidden">
+            <img src="${imgObj.dataUrl}" alt="${escapeHtml(imgObj.title)}" class="w-full h-full object-cover">
+            <button onclick="removeUploadedImage(${idx})" class="absolute top-2 right-2 bg-slate-950/80 hover:bg-red-600 text-white w-7 h-7 rounded-lg text-xs flex items-center justify-center transition" title="移除此圖">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+            <span class="absolute bottom-2 left-2 bg-slate-950/80 text-cyan-300 text-[10px] font-bold px-2 py-0.5 rounded border border-cyan-800/60">
+              圖檔 #${idx + 1}
+            </span>
+          </div>
+          <div class="p-2.5 flex items-center justify-between text-[11px]">
+            <input type="text" value="${escapeHtml(imgObj.title)}" onchange="renameUploadedImage(${idx}, this.value)" class="bg-transparent text-slate-200 font-bold focus:outline-none focus:border-b focus:border-cyan-400 w-full">
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.renameUploadedImage = function(idx, newTitle) {
+      if (appState.uploadedImages[idx]) {
+        appState.uploadedImages[idx].title = newTitle;
+        triggerAutoSave();
+      }
+    };
+
+    window.autoFillPosterPrompt = function() {
+      const prod = document.getElementById('inputProductName')?.value.trim() || 'EcoDry Capsule';
+      const sol = document.getElementById('inputSolution')?.value.trim() || 'sleek quick-dry device for students';
+      document.getElementById('posterPromptText').value = `Futuristic tech product poster for "${prod}", ${sol}, glowing cyan and deep navy studio lighting, clean 3D render, Shark Tank presentation style.`;
+      triggerAutoSave();
+    };
+
+    window.generateAIPosterCard = async function() {
+      const prompt = document.getElementById('posterPromptText')?.value.trim();
+      const prodName = document.getElementById('inputProductName')?.value.trim() || 'G11 Innovation';
+      if (!prompt) {
+        showToast('請先輸入海報外觀描述或點擊「自動帶入產品資訊」！', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btnGenAIPoster');
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> AI 繪圖生成中...`;
+
+      try {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1' } }
+          })
+        });
+        const result = await response.json();
+        const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+
+        const dataUrl = base64Data
+          ? `data:image/png;base64,${base64Data}`
+          : createSvgPosterDataUrl(prodName, prompt.substring(0, 48));
+
+        const verNum = appState.uploadedImages.length + 1;
+        appState.uploadedImages.push({
+          id: 'ai_img_' + Date.now(),
+          title: `AI 科技感海報 Ver ${verNum}`,
+          dataUrl: dataUrl,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        renderUploadedGallery();
+        triggerAutoSave();
+        showToast(`已生成並新增 AI 海報 (Ver ${verNum})！`, 'success');
+      } catch (err) {
+        const verNum = appState.uploadedImages.length + 1;
+        appState.uploadedImages.push({
+          id: 'ai_img_' + Date.now(),
+          title: `AI 概念海報預覽 Ver ${verNum}`,
+          dataUrl: createSvgPosterDataUrl(prodName, prompt.substring(0, 48)),
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        renderUploadedGallery();
+        triggerAutoSave();
+        showToast('已建立 AI 科技感海報概念圖卡！', 'info');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> 使用 AI 產生並新增海報圖卡 (Generate & Add AI Poster)`;
+      }
+    };
+
+    function createSvgPosterDataUrl(title, subtitle) {
+      const safeTitle = title.replace(/[<>&'"]/g, '');
+      const safeSub = subtitle.replace(/[<>&'"]/g, '');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360">
+        <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#090d16"/>
+            <stop offset="100%" stop-color="#0f2942"/>
+          </linearGradient>
+        </defs>
+        <rect width="480" height="360" fill="url(#bg)"/>
+        <circle cx="240" cy="165" r="110" fill="none" stroke="#06b6d4" stroke-width="2" stroke-dasharray="8 6" opacity="0.6"/>
+        <circle cx="240" cy="165" r="78" fill="#06b6d4" opacity="0.15"/>
+        <text x="240" y="155" fill="#38bdf8" font-family="sans-serif" font-size="24" font-weight="bold" text-anchor="middle">${safeTitle}</text>
+        <text x="240" y="185" fill="#cbd5e1" font-family="sans-serif" font-size="12" text-anchor="middle">${safeSub}</text>
+        <rect x="145" y="295" width="190" height="26" rx="13" fill="#06b6d4" opacity="0.2"/>
+        <text x="240" y="312" fill="#22d3ee" font-family="sans-serif" font-size="11" font-weight="bold" text-anchor="middle">G11 SHARK TANK PROTOTYPE</text>
+      </svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    // =========================================================================
+    // STEP 5: GUIDED THINKING GATE & FULL-STAGE DATA PITCH SCRIPT GENERATOR
+    // =========================================================================
+    function updateStageMappingChecklist() {
+      const data = collectCurrentTeamData();
+      const checks = [
+        { label: 'Step 1 年級組別', ok: Boolean(data.classGroup) },
+        { label: 'Step 1 成員姓名', ok: data.members.length > 0 },
+        { label: 'Step 1 產品名稱', ok: Boolean(data.productName) },
+        { label: 'Step 2 發想動機', ok: Boolean(data.motivation) },
+        { label: 'Step 2 問題痛點', ok: Boolean(data.problem) },
+        { label: 'Step 3 解決方式', ok: Boolean(data.solution) },
+        { label: 'Step 4 設計圖/海報', ok: Boolean(data.posterPromptText || data.uploadedImages.length > 0) }
+      ];
+
+      const completedCount = checks.filter(c => c.ok).length;
+      const badge = document.getElementById('dataCompletenessBadge');
+      if (badge) {
+        badge.innerText = `已備齊 ${completedCount} / ${checks.length} 項核心資料`;
+        badge.className = completedCount === checks.length ? 'text-[11px] font-bold text-emerald-400' : 'text-[11px] font-bold text-amber-400';
+      }
+
+      const container = document.getElementById('stageMappingBadges');
+      if (container) {
+        container.innerHTML = checks.map(c => `
+          <span class="px-2.5 py-1 rounded-lg border font-semibold ${c.ok
+            ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700/60'
+            : 'bg-amber-950/40 text-amber-300 border-amber-700/50'}">
+            ${c.ok ? '✓' : '○'} ${c.label}
+          </span>
+        `).join('');
+      }
+    }
+
+    window.handleGenerateScriptsClick = function() {
+      const data = collectCurrentTeamData();
+      const missingPrompts = [];
+
+      if (!data.classGroup) {
+        missingPrompts.push({
+          fieldId: 'inputClassGroup',
+          q: '1. 你們是哪一個年級班級與組別？(What is your grade, class, and group number?)',
+          placeholder: '例如: G11-H Group 05'
+        });
+      }
+      if (data.members.length === 0) {
+        missingPrompts.push({
+          fieldId: 'inputMember1',
+          q: '2. 這組的成員姓名是誰？（1-2人）(Who are the 1–2 team members pitching today?)',
+          placeholder: '例如: Kevin Lin & Sarah Wu'
+        });
+      }
+      if (!data.productName) {
+        missingPrompts.push({
+          fieldId: 'inputProductName',
+          q: '3. 你們的產品或創業點子叫什麼名字？(What is your product or startup name?)',
+          placeholder: '例如: NoteSnap AI'
+        });
+      }
+      if (!data.motivation) {
+        missingPrompts.push({
+          fieldId: 'inputMotivation',
+          q: '4. 為什麼想做這個主題？生活中有什麼觀察？(What motivated your team to choose this topic?)',
+          placeholder: '例如: 高中黑板抄筆記常來不及，拍了照片又很難整理...'
+        });
+      }
+      if (!data.problem) {
+        missingPrompts.push({
+          fieldId: 'inputProblem',
+          q: '5. 同學或目標族群遇到的最大痛點是什麼？(What specific problem or unmet need does it solve?)',
+          placeholder: '例如: 手機相簿充滿上百張未分類的黑板照片，段考前根本找不到重點...'
+        });
+      }
+      if (!data.solution) {
+        missingPrompts.push({
+          fieldId: 'inputSolution',
+          q: '6. 你們的解決方式是什麼？它怎麼運作？(How does your solution work and why is it better?)',
+          placeholder: '例如: 只要拍下黑板，App 會自動辨識英文與數學公式並轉成閃卡複習...'
+        });
+      }
+      if (!data.posterPromptText && data.uploadedImages.length === 0) {
+        missingPrompts.push({
+          fieldId: 'posterPromptText',
+          q: '7. 請描述你們的設計圖形或海報外觀亮點！(What does your prototype/poster look like?)',
+          placeholder: '例如: Clean mobile UI poster showing a camera scanning a chalkboard into neat flashcards.'
+        });
+      }
+
+      const coachBox = document.getElementById('missingDataCoachBox');
+      const qList = document.getElementById('missingQuestionsList');
+
+      if (missingPrompts.length > 0) {
+        coachBox.classList.remove('hidden');
+        qList.innerHTML = missingPrompts.map(item => `
+          <div class="bg-slate-950/90 p-3 rounded-xl border border-amber-700/40 space-y-1.5">
+            <label class="font-bold text-amber-200 block">${item.q}</label>
+            <input type="text" data-target-field="${item.fieldId}" placeholder="${item.placeholder}" class="guided-quick-input w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400">
+          </div>
+        `).join('');
+        showToast(`尚有 ${missingPrompts.length} 項資料未填寫，請先回答下方提問引導！`, 'warning');
+        return;
+      }
+
+      coachBox.classList.add('hidden');
+      generateThreePitchScripts(data);
+    };
+
+    window.saveGuidedQuickAnswers = function() {
+      const inputs = document.querySelectorAll('.guided-quick-input');
+      let allFilled = true;
+      inputs.forEach(inp => {
+        const val = inp.value.trim();
+        const targetId = inp.getAttribute('data-target-field');
+        if (!val) {
+          allFilled = false;
+        } else {
+          const targetEl = document.getElementById(targetId);
+          if (targetEl) targetEl.value = val;
+          if (targetId === 'inputMember1') appState.members[0] = val;
+        }
+      });
+
+      if (!allFilled) {
+        showToast('請完成所有引導問題的填寫，讓講稿能完整呈現你們的想法！', 'warning');
+        return;
+      }
+
+      document.getElementById('missingDataCoachBox').classList.add('hidden');
+      triggerAutoSave();
+      const updatedData = collectCurrentTeamData();
+      generateThreePitchScripts(updatedData);
+    };
+
+    // Core Engine: Generates 3 Distinct English Scripts Incorporating ALL Stage Data
+    async function generateThreePitchScripts(data) {
+      const display = document.getElementById('scriptTextDisplay');
+      display.value = '⏳ 正在將 Step 1 年級組別與成員、Step 2 動機與問題、Step 3 解決方式、Step 4 設計圖海報完整整合，產出 3 種風格 G11 英文講稿...';
+
+      // Combine main inputs + any extra added points from each stage
+      const membersStr = data.members.join(' and ');
+      const taglineStr = (data.extraItems.productTaglines || []).filter(Boolean).join(' | ');
+      const fullMotivation = [data.motivation, ...(data.extraItems.motivationPoints || [])].filter(Boolean).join(' Furthermore, ');
+      const fullProblem = [data.problem, ...(data.extraItems.problemPoints || [])].filter(Boolean).join(' In addition, ');
+      const fullSolution = [data.solution, ...(data.extraItems.solutionFeatures || [])].filter(Boolean).join(' Key highlight: ');
+      const posterTitles = data.uploadedImages.map(img => img.title).join(', ');
+      const fullPosterDesc = [
+        data.posterPromptText,
+        posterTitles ? `(Visual prototypes shown: ${posterTitles})` : ''
+      ].filter(Boolean).join(' ');
+
+      const systemPrompt = `You are an expert Grade 11 (high school) English pitch coach for a 'Shark Tank' presentation (3-4 minutes).
+Generate 3 distinct, natural, engaging English pitch scripts suitable for G11 ESL learners.
+MANDATORY RULE: Every single one of the 3 scripts MUST explicitly incorporate ALL 6 user inputs:
+1. Class/Group: ${data.classGroup}
+2. Team Members: ${membersStr}
+3. Product Name & Tagline: ${data.productName} ${taglineStr ? '(' + taglineStr + ')' : ''}
+4. Motivation/Background: ${fullMotivation}
+5. Problem/Need: ${fullProblem}
+6. Solution/Features: ${fullSolution}
+7. Prototype/Poster Visuals: ${fullPosterDesc || 'Our AI-generated product prototype poster'}
+
+Separate the 3 scripts using exact delimiters:
+===STYLE_A===
+(Humorous & Punchy Pitch with a funny relatable high-school hook and strong punchline)
+===STYLE_B===
+(Logical & Structured Pitch with clear problem-solution breakdown and persuasive reasoning)
+===STYLE_C===
+(Relatable Storytelling Pitch inspired by real Shark Tank brand storytelling like Bombas)`;
+
+      try {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Generate the 3 bilingual-guided G11 Shark Tank English pitch scripts now.' }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] }
+          })
+        });
+        const result = await response.json();
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+        if (text.includes('===STYLE_A===')) {
+          appState.generatedScripts.humorous = text.split('===STYLE_A===')[1]?.split('===STYLE_B===')[0]?.trim() || '';
+          appState.generatedScripts.professional = text.split('===STYLE_B===')[1]?.split('===STYLE_C===')[0]?.trim() || '';
+          appState.generatedScripts.storytelling = text.split('===STYLE_C===')[1]?.trim() || '';
+        } else {
+          buildDeterministicFullStageScripts(data, membersStr, taglineStr, fullMotivation, fullProblem, fullSolution, fullPosterDesc);
+        }
+      } catch (err) {
+        buildDeterministicFullStageScripts(data, membersStr, taglineStr, fullMotivation, fullProblem, fullSolution, fullPosterDesc);
+      }
+
+      switchScriptTab(appState.activeScriptTab);
+      triggerAutoSave();
+      showToast('已成功產出 3 種風格英文講稿，並完整融入 Steps 1–4 所有資料！', 'success');
+    }
+
+    function buildDeterministicFullStageScripts(data, membersStr, taglineStr, fullMotivation, fullProblem, fullSolution, fullPosterDesc) {
+      const posterText = fullPosterDesc || 'our AI-designed prototype poster displayed here';
+      const taglineLine = taglineStr ? ` — "${taglineStr}"` : '';
+
+      appState.generatedScripts.humorous = `[Style 1: Humorous & Punchy Pitch | 幽默吸睛型 • 約 3.5 分鐘]
+
+[1. Funny Hook & Team Intro — Step 1 Data]
+"Hello Sharks! Quick show of hands: how many of you have ever had a 'mini-crisis' during a normal high school day? Well, we certainly have! We are ${membersStr} from ${data.classGroup}, and today we are thrilled to introduce ${data.productName}${taglineLine}!"
+
+[2. Motivation & Real Student Problem — Step 2 Data]
+"Our motivation started from a very real experience: ${fullMotivation}
+When we looked closer, we realized the core problem is that ${fullProblem}. Honestly, Sharks, nobody in 11th grade has time for that!"
+
+[3. Our Innovative Solution — Step 3 Data]
+"That is why we engineered ${data.productName}. Here is how it works: ${fullSolution}. It is simple, practical, and built specifically for students like us."
+
+[4. Prototype & AI Poster Showcase — Step 4 Data]
+"Take a look at our visual design and AI-generated poster right here: ${posterText}. Notice how clean, intuitive, and ready-for-action it looks!"
+
+[5. Memorable Punchline & Closing]
+"Sharks, you can keep struggling with the old-fashioned way, or you can invest in ${data.productName} and upgrade high school life forever. Who wants to make a deal? Thank you!"`;
+
+      appState.generatedScripts.professional = `[Style 2: Logical & Structured Pitch | 邏輯專業型 • 約 4 分鐘]
+
+[1. Formal Introduction — Step 1 Data]
+"Good morning, Sharks and esteemed judges. Representing ${data.classGroup}, we are ${membersStr}. Today, we present our startup innovation: ${data.productName}${taglineLine}."
+
+[2. Background Motivation & Problem Analysis — Step 2 Data]
+"First, let us examine our motivation and market need. ${fullMotivation}
+Specifically, our target users face a critical pain point: ${fullProblem}. Existing alternatives fail to address this efficiently."
+
+[3. Proposed Solution & Value Proposition — Step 3 Data]
+"Second, our solution directly solves this gap. ${fullSolution}. By focusing on usability and real-world impact, ${data.productName} delivers immediate value."
+
+[4. Visual Prototype & Design Highlights — Step 4 Data]
+"Third, as illustrated in our prototype graphic and product poster (${posterText}), we prioritized ergonomic design and modern aesthetics."
+
+[5. Conclusion & Q&A Invitation]
+"In summary, ${data.productName} turns an everyday frustration into a smart opportunity. Thank you for your time, and we welcome your questions!"`;
+
+      appState.generatedScripts.storytelling = `[Style 3: Brand Storytelling Pitch | 品牌故事共鳴型 • 約 3.5 分鐘]
+
+[1. Relatable High School Story — Step 2 & Step 1 Data]
+"Imagine walking into a busy 11th-grade classroom on a typical morning. ${fullMotivation}
+In that moment, you realize just how frustrating it is when ${fullProblem}.
+Hi Sharks, we are ${membersStr} from ${data.classGroup}, and that exact story inspired us to create ${data.productName}${taglineLine}."
+
+[2. Turning a Story into a Solution — Step 3 Data]
+"Like the best Shark Tank brands that focus on solving real human needs, we designed ${data.productName} from the ground up: ${fullSolution}."
+
+[3. Bringing the Vision to Life — Step 4 Data]
+"When you look at our prototype poster (${posterText}), you are not just looking at a cool graphic—you are looking at a tool designed to make every student's day smoother."
+
+[4. Inspiring Closing]
+"Great ideas start with noticing small problems around us. Join ${membersStr} and ${data.productName} in bringing this vision to our campus and beyond. Thank you!"`;
+    }
+
+    window.switchScriptTab = function(styleKey) {
+      appState.activeScriptTab = styleKey;
+      const styles = [
+        { key: 'humorous', tag: '版本 1: Humorous & Punchy (幽默亮點開場)' },
+        { key: 'professional', tag: '版本 2: Logical & Structured (邏輯專業簡報)' },
+        { key: 'storytelling', tag: '版本 3: Brand Storytelling (品牌故事共鳴)' }
+      ];
+      styles.forEach(s => {
+        const btn = document.getElementById(`tabScript-${s.key}`);
+        if (btn) {
+          btn.className = s.key === styleKey
+            ? 'px-3.5 py-2 font-bold text-xs rounded-t-xl bg-cyan-950 text-cyan-300 border-t border-x border-cyan-700 transition'
+            : 'px-3.5 py-2 font-bold text-xs rounded-t-xl bg-slate-900 text-slate-400 hover:text-slate-200 border-t border-x border-transparent transition';
+        }
+        if (s.key === styleKey) {
+          const tagEl = document.getElementById('activeStyleTag');
+          if (tagEl) tagEl.innerText = s.tag;
+        }
+      });
+
+      const display = document.getElementById('scriptTextDisplay');
+      if (display) {
+        display.value = appState.generatedScripts[styleKey] || '';
+      }
+    };
+
+    window.onManualScriptEdit = function() {
+      const display = document.getElementById('scriptTextDisplay');
+      if (display) {
+        appState.generatedScripts[appState.activeScriptTab] = display.value;
+        triggerAutoSave();
+      }
+    };
+
+    window.speakScript = function() {
+      const text = document.getElementById('scriptTextDisplay')?.value.trim();
+      if (!text) {
+        showToast('請先產出或輸入英文講稿再進行語音朗讀！', 'warning');
+        return;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const cleanText = text.replace(/\[.*?\]/g, '');
+        const utter = new SpeechSynthesisUtterance(cleanText);
+        utter.lang = 'en-US';
+        utter.rate = 0.92;
+        window.speechSynthesis.speak(utter);
+        showToast('開始朗讀英文講稿（可跟著練習語調與停頓）...', 'info');
+      } else {
+        showToast('目前瀏覽器不支援語音合成朗讀功能。', 'warning');
+      }
+    };
+
+    window.copyCurrentScript = function() {
+      const display = document.getElementById('scriptTextDisplay');
+      if (!display || !display.value.trim()) {
+        showToast('目前沒有可複製的講稿內容。', 'warning');
+        return;
+      }
+      display.select();
+      document.execCommand('copy');
+      showToast('已複製目前版本的英文講稿至剪貼簿！', 'success');
+    };
+
+    // =========================================================================
+    // STEP 6: PORTFOLIO LIVE PREVIEW & SUBMIT TO TEACHER BACKEND
+    // =========================================================================
+    function updatePortfolioLivePreview() {
+      const data = collectCurrentTeamData();
+      document.getElementById('pfProdTitle').innerText = data.productName || '未命名提案 (Untitled Startup)';
+      document.getElementById('pfTeamBadge').innerText = `${data.classGroup || 'G11'} | ${data.members.join(' & ') || '尚未填寫組員'}`;
+
+      const motAll = [data.motivation, ...(data.extraItems.motivationPoints || [])].filter(Boolean).join(' / ');
+      const probAll = [data.problem, ...(data.extraItems.problemPoints || [])].filter(Boolean).join(' / ');
+      const solAll = [data.solution, ...(data.extraItems.solutionFeatures || [])].filter(Boolean).join(' / ');
+      const skillAll = [data.skills, ...(data.extraItems.skillPoints || [])].filter(Boolean).join(' / ');
+      const refAll = [data.reflection, ...(data.extraItems.reflectionPoints || [])].filter(Boolean).join(' / ');
+
+      document.getElementById('pfMotivation').innerText = motAll || '尚未填寫發想動機';
+      document.getElementById('pfProblem').innerText = probAll || '尚未填寫問題與需求';
+      document.getElementById('pfSolution').innerText = solAll || '尚未填寫解決方式';
+      document.getElementById('pfSkills').innerText = skillAll || '尚未填寫所學技能';
+      document.getElementById('pfReflection').innerText = refAll || '尚未填寫個人真實反思';
+
+      const thumb = document.getElementById('pfPosterThumb');
+      const noPoster = document.getElementById('pfNoPoster');
+      if (data.uploadedImages.length > 0) {
+        thumb.src = data.uploadedImages[data.uploadedImages.length - 1].dataUrl;
+        thumb.classList.remove('hidden');
+        noPoster.classList.add('hidden');
+      } else {
+        thumb.classList.add('hidden');
+        noPoster.classList.remove('hidden');
+      }
+    }
+
+    window.submitProjectToTeacher = async function() {
+      const data = collectCurrentTeamData();
+      if (!data.classGroup || data.members.length === 0 || !data.productName) {
+        showToast('請先完成 Step 1 的「年級組別、成員姓名與產品名稱」再提交！', 'warning');
+        goToStep(1);
+        return;
+      }
+
+      appState.submissionStatus = 'SUBMITTED';
+      updateSubmissionBadgeUI();
+      triggerAutoSave();
+      showToast('🎉 專案與學習歷程已成功提交至教師追蹤後台！', 'success');
+    };
+
+    function updateSubmissionBadgeUI() {
+      const badge = document.getElementById('studentSubmissionBadge');
+      if (!badge) return;
+      if (appState.submissionStatus === 'SUBMITTED') {
+        badge.innerText = '已正式繳交 (Submitted ✓)';
+        badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-700/60';
+      } else {
+        badge.innerText = '草稿進行中 (In Progress)';
+        badge.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60';
+      }
+    }
+
+    // =========================================================================
+    // TEACHER BACKEND DASHBOARD RENDERING & INSPECTION
+    // =========================================================================
+    window.renderTeacherDashboard = function() {
+      if (!appState.isTeacherAuthenticated) return;
+      const teamsList = Object.values(appState.allTeamsMap);
+      const filterVal = document.getElementById('teacherStatusFilter')?.value || 'ALL';
+      const searchVal = (document.getElementById('teacherSearchInput')?.value || '').toLowerCase().trim();
+
+      // Calculate KPIs
+      let submittedCount = 0;
+      let inProgressCount = 0;
+      let totalRevs = 0;
+
+      teamsList.forEach(t => {
+        const revSum = Object.values(t.revisions || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+        totalRevs += revSum;
+        if (t.submissionStatus === 'SUBMITTED') submittedCount++;
+        else inProgressCount++;
+      });
+
+      document.getElementById('kpiTotalTeams').innerText = teamsList.length;
+      document.getElementById('kpiSubmittedTeams').innerText = submittedCount;
+      document.getElementById('kpiInProgressTeams').innerText = inProgressCount;
+      document.getElementById('kpiTotalRevisions').innerText = totalRevs;
+
+      // Filter list in JS memory (RULE 2)
+      const filtered = teamsList.filter(t => {
+        const hasCoreData = Boolean(t.motivation && t.problem && t.solution);
+        const computedStatus = t.submissionStatus === 'SUBMITTED'
+          ? 'SUBMITTED'
+          : (hasCoreData ? 'IN_PROGRESS' : 'NEEDS_HELP');
+
+        if (filterVal !== 'ALL' && computedStatus !== filterVal) return false;
+
+        if (searchVal) {
+          const hay = `${t.classGroup} ${(t.members || []).join(' ')} ${t.productName}`.toLowerCase();
+          if (!hay.includes(searchVal)) return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('teacherTeamsTableBody');
+      if (!tbody) return;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-500">沒有符合篩選條件的學生組別資料。</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(t => {
+        const stepChecks = [
+          Boolean(t.classGroup && (t.members || []).length > 0),
+          Boolean(t.motivation && t.problem),
+          Boolean(t.solution),
+          Boolean((t.uploadedImages || []).length > 0 || t.posterPromptText),
+          Boolean(t.generatedScripts && (t.generatedScripts.humorous || t.generatedScripts.professional)),
+          Boolean(t.reflection || t.submissionStatus === 'SUBMITTED')
+        ];
+        const revCount = Object.values(t.revisions || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+        const hasPoster = (t.uploadedImages || []).length > 0;
+        const isSubmitted = t.submissionStatus === 'SUBMITTED';
+        const isCurrentUser = t.id === appState.sessionId;
+
+        return `
+          <tr class="hover:bg-slate-900/60 transition ${isCurrentUser ? 'bg-cyan-950/15' : ''}">
+            <td class="p-4">
+              <div class="font-bold text-white flex items-center gap-1.5">
+                <span>${escapeHtml(t.classGroup || 'G11 未分組')}</span>
+                ${isCurrentUser ? '<span class="text-[10px] bg-cyan-500/20 text-cyan-300 px-1.5 py-0.5 rounded border border-cyan-600/50">目前視窗</span>' : ''}
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml((t.members || []).join(' & ') || '尚未填寫')}</div>
+            </td>
+            <td class="p-4 font-bold text-cyan-300">${escapeHtml(t.productName || '未命名提案')}</td>
+            <td class="p-4">
+              <div class="flex items-center gap-1.5">
+                ${stepChecks.map((ok, i) => `
+                  <span title="Step ${i + 1}: ${ok ? '已完成' : '未完成'}" class="w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center ${ok ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50' : 'bg-slate-800 text-slate-500 border border-slate-700'}">
+                    ${i + 1}
+                  </span>
+                `).join('')}
+              </div>
+            </td>
+            <td class="p-4 text-center">
+              ${hasPoster
+                ? `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-image mr-1"></i>${t.uploadedImages.length} 張</span>`
+                : `<span class="text-slate-500">未上傳</span>`}
+            </td>
+            <td class="p-4 text-center">
+              <span class="px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800 font-bold">${revCount} 次</span>
+            </td>
+            <td class="p-4">
+              ${isSubmitted
+                ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-700/60">已正式繳交</span>`
+                : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60">進行中 (${t.updatedAt || '剛剛'})</span>`}
+            </td>
+            <td class="p-4 text-right">
+              <button onclick="inspectTeamWork('${t.id}')" class="bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-slate-200 font-bold text-xs px-3 py-1.5 rounded-lg border border-slate-700 transition">
+                檢視詳情與評語
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    };
+
+    window.inspectTeamWork = function(teamId) {
+      const team = appState.allTeamsMap[teamId];
+      if (!team) return;
+      appState.inspectingTeamId = teamId;
+
+      document.getElementById('inspectTeamHeader').innerText = `${team.classGroup} — ${team.productName} (${(team.members || []).join(' & ')})`;
+      document.getElementById('teacherFeedbackInput').value = team.teacherFeedback || '';
+
+      const allRevsHtml = Object.entries(team.revisions || {}).map(([k, list]) => {
+        if (!Array.isArray(list) || list.length === 0) return '';
+        return list.map(r => `<div class="p-2 bg-slate-950 rounded border border-slate-800"><strong class="text-indigo-400">[${k} Ver ${r.ver}]</strong> ${escapeHtml(r.note)} <span class="text-slate-500">(${r.time})</span></div>`).join('');
+      }).filter(Boolean).join('') || '<p class="text-slate-500 italic">該組尚未記錄試錯修正軌跡。</p>';
+
+      const postersHtml = (team.uploadedImages || []).length > 0
+        ? `<div class="grid grid-cols-2 gap-2">${team.uploadedImages.map(img => `<img src="${img.dataUrl}" class="w-full h-36 object-cover rounded-lg border border-slate-700">`).join('')}</div>`
+        : '<p class="text-slate-500 italic">尚未上傳設計圖或海報。</p>';
+
+      const scriptPreview = team.generatedScripts?.humorous || team.generatedScripts?.professional || team.generatedScripts?.storytelling || '尚未生成英文講稿。';
+
+      document.getElementById('inspectTeamBody').innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
+            <div><strong class="text-cyan-400">發想動機:</strong> <p class="mt-0.5">${escapeHtml(team.motivation || '-')}</p></div>
+            <div><strong class="text-cyan-400">核心痛點:</strong> <p class="mt-0.5">${escapeHtml(team.problem || '-')}</p></div>
+            <div><strong class="text-cyan-400">解決方案:</strong> <p class="mt-0.5">${escapeHtml(team.solution || '-')}</p></div>
+          </div>
+          <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
+            <strong class="text-cyan-400 block">工具設計圖 / AI 海報:</strong>
+            ${postersHtml}
+          </div>
+        </div>
+        <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
+          <strong class="text-indigo-300 block">試錯修正紀錄 (Trial & Error Logs):</strong>
+          <div class="space-y-1 max-h-32 overflow-y-auto custom-scrollbar">${allRevsHtml}</div>
+        </div>
+        <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-1.5">
+          <strong class="text-emerald-300 block">英文 Pitch 講稿預覽:</strong>
+          <pre class="whitespace-pre-wrap font-sans text-slate-300 max-h-40 overflow-y-auto custom-scrollbar">${escapeHtml(scriptPreview)}</pre>
+        </div>
+      `;
+
+      toggleModal('teacherInspectModal');
+    };
+
+    window.saveTeacherFeedback = async function() {
+      const teamId = appState.inspectingTeamId;
+      if (!teamId || !appState.allTeamsMap[teamId]) return;
+      const fb = document.getElementById('teacherFeedbackInput')?.value.trim() || '';
+      appState.allTeamsMap[teamId].teacherFeedback = fb;
+
+      if (teamId === appState.sessionId) {
+        appState.teacherFeedback = fb;
+        triggerAutoSave();
+      } else if (appState.isCloudReady && appState.db) {
+        try {
+          const docRef = doc(appState.db, 'artifacts', appState.appId, 'public', 'data', 'shark_tank_teams', teamId);
+          await setDoc(docRef, { teacherFeedback: fb }, { merge: true });
+        } catch (e) {
+          console.warn('Could not save feedback to cloud:', e);
+        }
+      }
+      renderTeacherDashboard();
+      toggleModal('teacherInspectModal');
+      showToast('已儲存教師回饋評語！', 'success');
+    };
+
+    // =========================================================================
+    // GUIDED QUESTIONS MODAL CONTENT & UI HELPERS
+    // =========================================================================
+    window.openGuidedThinking = function(stageKey) {
+      const titleEl = document.getElementById('guidedModalTitle');
+      const bodyEl = document.getElementById('guidedModalBody');
+
+      const guides = {
+        step1: {
+          title: 'Step 1 思考引導：如何組成黃金拍檔與命名？',
+          html: `
+            <p class="font-bold text-cyan-300">提問思考 (Guiding Questions):</p>
+            <ul class="list-disc list-inside space-y-1">
+              <li><strong>互補合作：</strong>參考 Shark Tank 台灣創業者 JS 與 Susanna 的經驗，一位擅長創意發想、另一位擅長邏輯統整，兩人互補最能避免分工不均！</li>
+              <li><strong>品牌命名技巧：</strong>產品名稱是否讓人一聽就懂它的功能？（例如：<em>EcoDry</em> = 環保 + 速乾；<em>FocusClip</em> = 專注 + 夾子）</li>
+            </ul>
+          `
+        },
+        step2: {
+          title: 'Step 2 思考引導：從高中日常挖掘真實痛點！',
+          html: `
+            <p class="font-bold text-cyan-300">提問思考 (Guiding Questions):</p>
+            <ul class="list-disc list-inside space-y-1">
+              <li>在早自習、午休、晚自習、社團或下雨天通勤時，哪一個瞬間讓你覺得「這件事真的很麻煩」？</li>
+              <li>參考 <strong>Bombas 襪子案例</strong>：大家以為街友缺食物，但創辦人深入觀察後才發現「襪子」才是最大缺口。你們觀察到了什麼別人忽略的小細節？</li>
+            </ul>
+          `
+        },
+        step3: {
+          title: 'Step 3 思考引導：設計讓評審眼睛一亮的解方！',
+          html: `
+            <p class="font-bold text-cyan-300">提問思考 (Guiding Questions):</p>
+            <ul class="list-disc list-inside space-y-1">
+              <li>你的工具如何「在 3 秒內」解決剛才提到的問題？</li>
+              <li>它比現有市售產品更輕便、更環保，還是更省錢？試著寫出 1–2 個具體特色！</li>
+            </ul>
+          `
+        },
+        step4: {
+          title: 'Step 4 思考引導：如何用 AI 海報展現產品科技感？',
+          html: `
+            <p class="font-bold text-cyan-300">提問思考 (Guiding Questions):</p>
+            <ul class="list-disc list-inside space-y-1">
+              <li><strong>多版本迭代：</strong>你可以先上傳一張手繪草圖（Ver 1），再用 AI 生成高質感 3D 海報（Ver 2），並把修改過程寫進下方的「修正欄」！</li>
+              <li><strong>Prompt 關鍵字建議：</strong><code>sleek minimalist design, 3D product render, glowing cyan lighting, clean infographic poster</code></li>
+            </ul>
+          `
+        },
+        reflection: {
+          title: 'Step 6 思考引導：如何寫出沒有「AI 感」的真實反思？',
+          html: `
+            <p class="font-bold text-amber-300">G11H 學習歷程高分秘訣（避免機器人套話）：</p>
+            <ol class="list-decimal list-inside space-y-1.5">
+              <li><strong>寫出具體卡關瞬間：</strong>例如「我們原本想做全自動烘乾傘套，但發現電池太重，討論後才改成物理旋轉吸水」。</li>
+              <li><strong>語言與技術成長：</strong>你在寫英文講稿時學會了哪些新單字（如 <em>sustainable, prototype, innovative</em>）？</li>
+              <li><strong>團隊合作收穫：</strong>你和夥伴如何分配 3–5 分鐘的簡報與 Q&A？</li>
+            </ol>
+          `
+        }
+      };
+
+      const g = guides[stageKey] || guides.step1;
+      titleEl.innerText = g.title;
+      bodyEl.innerHTML = g.html;
+      toggleModal('guidedModal');
+    };
+
+    window.toggleModal = function(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden');
+    };
+
+    window.openResetConfirm = function() {
+      document.getElementById('confirmModalMessage').innerText = '確定要清空目前表單的所有輸入內容、圖片與修正紀錄並重新開始嗎？';
+      const okBtn = document.getElementById('confirmModalOkBtn');
+      okBtn.onclick = () => {
+        toggleModal('confirmModal');
+        // Reset state cleanly without page reload issues
+        appState.members = [''];
+        appState.uploadedImages = [];
+        appState.submissionStatus = 'IN_PROGRESS';
+        Object.keys(appState.extraItems).forEach(k => appState.extraItems[k] = []);
+        Object.keys(appState.revisions).forEach(k => appState.revisions[k] = []);
+        appState.generatedScripts = { humorous: '', professional: '', storytelling: '' };
+
+        ['inputClassGroup', 'inputProductName', 'inputMotivation', 'inputProblem', 'inputSolution', 'posterPromptText', 'scriptTextDisplay', 'inputSkills', 'inputReflection'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = '';
+        });
+
+        renderMembersInputs();
+        Object.keys(appState.extraItems).forEach(renderExtraFieldItems);
+        renderUploadedGallery();
+        renderAllRevisionLists();
+        updateSubmissionBadgeUI();
+        goToStep(1);
+        triggerAutoSave();
+        showToast('已重設所有欄位，可以重新開始發想！', 'info');
+      };
+      toggleModal('confirmModal');
+    };
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/70 text-emerald-200',
+        warning: 'bg-amber-950/95 border-amber-500/70 text-amber-200',
+        info: 'bg-slate-900/95 border-cyan-500/70 text-cyan-200'
+      };
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        warning: 'fa-triangle-exclamation text-amber-400',
+        info: 'fa-circle-info text-cyan-400'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl text-xs font-bold flex items-center gap-2.5 transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3400);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
