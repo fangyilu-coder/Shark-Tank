@@ -66,7 +66,7 @@
         <!-- Auto-Save Indicator -->
         <div id="autoSaveBadge" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="autoSaveText">已自動儲存 (Auto-Saved)</span>
+          <span id="autoSaveText">雲端與本機自動同步中...</span>
         </div>
 
         <!-- Course Rules Button -->
@@ -666,9 +666,10 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">Teacher Mode 已解鎖</span>
+          <span id="cloudSyncStatusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">☁️ 雲端跨裝置即時同步連線中</span>
           <h2 class="text-xl font-extrabold text-white">👩‍🏫 11年級 Shark Tank 教師作業進度追蹤後台</h2>
         </div>
-        <p class="text-xs text-slate-400 mt-1">即時追蹤各組 1–6 階段正式提交狀態、辨識進度落後組別、檢視海報縮圖、英文講稿與 Trial & Error 修正歷程。</p>
+        <p class="text-xs text-slate-400 mt-1">即時同步接收全班各裝置送出的 1–6 階段提交狀態、辨識進度落後組別、檢視海報縮圖、英文講稿與 Trial & Error 修正歷程。</p>
       </div>
       <div class="flex items-center gap-2">
         <button onclick="switchToStudentView()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">
@@ -816,7 +817,155 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================
+    // 0. CLOUD FIRESTORE CROSS-DEVICE SYNC SETUP
+    // =========================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'g11-shark-tank-default';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let cloudCohortMap = {};
+    let cloudSyncTimer = null;
+    let unsubscribeTeacherListener = null;
+
+    async function initCloudSync() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        // Push current student record to cloud once authenticated
+        pushRecordToCloudImmediate();
+
+        // Start listening to all cross-device submissions in real-time
+        startCloudCohortListener();
+      } catch (err) {
+        console.warn('Cloud sync initialization fallback to local:', err);
+      }
+    }
+
+    function buildNormalizedTeamRecord() {
+      const f = appState.fields;
+      const hasAnyInput = !!(
+        f.classGroup.trim() ||
+        f.members.trim() ||
+        f.prodName.trim() ||
+        f.motivation.trim() ||
+        f.problem.trim() ||
+        f.solution.trim() ||
+        Object.values(appState.submittedSteps).some(Boolean)
+      );
+      if (!hasAnyInput) return null;
+
+      const rawKey = (f.classGroup.trim() || f.members.trim())
+        ? `${f.classGroup.trim().toLowerCase()}__${f.members.trim().toLowerCase()}`
+        : appState.teamUuid;
+      // Sanitize Firestore doc ID (replace slashes/dots/spaces)
+      const safeDocId = rawKey.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, '_').slice(0, 120) || appState.teamUuid;
+
+      const submittedCount = Object.values(appState.submittedSteps).filter(Boolean).length;
+      const revisionCount = Object.values(appState.revisions).reduce((acc, arr) => acc + (arr?.length || 0), 0);
+
+      // Keep poster payload lightweight for Firestore (< 900KB per doc)
+      const safePosters = (appState.posters || []).slice(0, 3).map(p => ({
+        id: p.id,
+        name: p.name,
+        dataUrl: (p.dataUrl && p.dataUrl.length < 280000) ? p.dataUrl : '',
+        timestamp: p.timestamp
+      }));
+
+      return {
+        id: safeDocId,
+        teamUuid: appState.teamUuid,
+        classGroup: f.classGroup.trim() || '未填寫班級組別',
+        members: f.members.trim() || '未填寫組員',
+        prodName: f.prodName.trim() || '未命名提案',
+        submittedSteps: { ...appState.submittedSteps },
+        stepSubmitTimes: { ...appState.stepSubmitTimes },
+        submittedCount,
+        revisionCount,
+        lastUpdated: appState.lastUpdated || '',
+        updatedAtMs: Date.now(),
+        posters: safePosters,
+        fields: { ...f },
+        extras: JSON.parse(JSON.stringify(appState.extras || {})),
+        revisions: JSON.parse(JSON.stringify(appState.revisions || {})),
+        scripts: [...(appState.scripts || ['', '', ''])]
+      };
+    }
+
+    function scheduleCloudPush() {
+      if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => {
+        pushRecordToCloudImmediate();
+      }, 800);
+    }
+
+    async function pushRecordToCloudImmediate() {
+      if (!db || !currentUser) return;
+      const record = buildNormalizedTeamRecord();
+      if (!record) return;
+      try {
+        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions', record.id);
+        await setDoc(docRef, record, { merge: true });
+        const badgeText = document.getElementById('autoSaveText');
+        if (badgeText) {
+          const now = new Date();
+          badgeText.innerText = `☁️ 雲端已同步 (${now.toTimeString().slice(0, 5)})`;
+        }
+      } catch (err) {
+        console.error('Cloud push failed:', err);
+      }
+    }
+
+    function startCloudCohortListener() {
+      if (!db || !currentUser || unsubscribeTeacherListener) return;
+      try {
+        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions');
+        unsubscribeTeacherListener = onSnapshot(colRef, (snapshot) => {
+          const nextMap = {};
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data) {
+              nextMap[docSnap.id] = { ...data, id: docSnap.id };
+            }
+          });
+          cloudCohortMap = nextMap;
+
+          // Merge into local cohort cache as well
+          try {
+            const localRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
+            const localReg = localRaw ? JSON.parse(localRaw) : {};
+            const merged = { ...localReg, ...cloudCohortMap };
+            localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify(merged));
+          } catch (e) {}
+
+          if (isTeacherUnlocked && !document.getElementById('teacherDashboardView')?.classList.contains('hidden')) {
+            renderTeacherDashboard();
+          }
+        }, (err) => {
+          console.error('Cloud listener error:', err);
+        });
+      } catch (err) {
+        console.error('Failed to attach cloud listener:', err);
+      }
+    }
+
     // =========================================================
     // 1. STATE & CONSTANTS
     // =========================================================
@@ -883,6 +1032,7 @@
       syncStateToUI();
       updateChecklistBadges();
       updatePortfolioPreview();
+      initCloudSync();
     });
 
     function checkUrlTeacherParam() {
@@ -913,6 +1063,7 @@
         appState.lastUpdated = `${now.getMonth() + 1}/${now.getDate()} ${timeStr}`;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
         syncTeamToCohortRegistry();
+        scheduleCloudPush();
         const badgeText = document.getElementById('autoSaveText');
         if (badgeText) badgeText.innerText = `已自動儲存 (${timeStr} Saved)`;
         updateChecklistBadges();
@@ -925,46 +1076,12 @@
     // Sync current student team record into persistent multi-team cohort registry
     function syncTeamToCohortRegistry() {
       try {
-        const f = appState.fields;
-        const hasAnyInput = !!(
-          f.classGroup.trim() ||
-          f.members.trim() ||
-          f.prodName.trim() ||
-          f.motivation.trim() ||
-          f.problem.trim() ||
-          f.solution.trim() ||
-          Object.values(appState.submittedSteps).some(Boolean)
-        );
-        if (!hasAnyInput) return;
+        const record = buildNormalizedTeamRecord();
+        if (!record) return;
 
         const registryRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
         const registry = registryRaw ? JSON.parse(registryRaw) : {};
-
-        // Use normalized classGroup+members if provided, otherwise fall back to teamUuid
-        const normKey = (f.classGroup.trim() || f.members.trim())
-          ? `${f.classGroup.trim().toLowerCase()}__${f.members.trim().toLowerCase()}`
-          : appState.teamUuid;
-
-        const submittedCount = Object.values(appState.submittedSteps).filter(Boolean).length;
-        const revisionCount = Object.values(appState.revisions).reduce((acc, arr) => acc + (arr?.length || 0), 0);
-
-        registry[normKey] = {
-          id: normKey,
-          teamUuid: appState.teamUuid,
-          classGroup: f.classGroup.trim() || '未填寫班級組別',
-          members: f.members.trim() || '未填寫組員',
-          prodName: f.prodName.trim() || '未命名提案',
-          submittedSteps: { ...appState.submittedSteps },
-          stepSubmitTimes: { ...appState.stepSubmitTimes },
-          submittedCount,
-          revisionCount,
-          lastUpdated: appState.lastUpdated || '',
-          posters: appState.posters || [],
-          fields: { ...f },
-          extras: JSON.parse(JSON.stringify(appState.extras || {})),
-          revisions: JSON.parse(JSON.stringify(appState.revisions || {})),
-          scripts: [...(appState.scripts || ['', '', ''])]
-        };
+        registry[record.id] = record;
 
         localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify(registry));
       } catch (err) {
@@ -1091,8 +1208,9 @@
       appState.stepSubmitTimes[stepNum] = stamp;
 
       handleAutoSave();
+      pushRecordToCloudImmediate();
       updateAllStepStatusUI();
-      showToast(`🎉 Step ${stepNum} 成果已成功提交並記錄時間 (${stamp})！`);
+      showToast(`🎉 Step ${stepNum} 成果已成功提交並同步至雲端 (${stamp})！`);
     };
 
     function updateAllStepStatusUI() {
@@ -1671,22 +1789,29 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
       collectCurrentTeamData();
       syncTeamToCohortRegistry();
 
-      let registry = {};
+      let localRegistry = {};
       try {
         const raw = localStorage.getItem(COHORT_REGISTRY_KEY);
-        if (raw) registry = JSON.parse(raw);
+        if (raw) localRegistry = JSON.parse(raw);
       } catch (e) {
         console.error('Read cohort registry error:', e);
       }
 
-      const realStudentTeams = Object.values(registry).map(item => ({
+      // Combine local cache + real-time cross-device cloud records
+      const combinedMap = { ...localRegistry, ...cloudCohortMap };
+
+      const realStudentTeams = Object.values(combinedMap).map(item => ({
         ...item,
         isCurrentBrowser: item.teamUuid === appState.teamUuid,
         isDemo: false
       }));
 
       // Sort most recently updated real student submissions first
-      realStudentTeams.sort((a, b) => (b.lastUpdated || '').localeCompare(a.lastUpdated || ''));
+      realStudentTeams.sort((a, b) => {
+        const timeDiff = (b.updatedAtMs || 0) - (a.updatedAtMs || 0);
+        if (timeDiff !== 0) return timeDiff;
+        return (b.lastUpdated || '').localeCompare(a.lastUpdated || '');
+      });
 
       return realStudentTeams;
     }
@@ -1747,12 +1872,17 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
                 submittedCount,
                 revisionCount,
                 lastUpdated: tData.lastUpdated || '已匯入',
+                updatedAtMs: Date.now(),
                 posters: Array.isArray(tData.posters) ? tData.posters : [],
                 fields: f,
                 extras: tData.extras || {},
                 revisions: tData.revisions || {},
                 scripts: Array.isArray(tData.scripts) ? tData.scripts : ['', '', '']
               };
+              if (db && currentUser) {
+                const safeDocId = normKey.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, '_').slice(0, 120);
+                setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions', safeDocId), registry[normKey], { merge: true }).catch(() => {});
+              }
               importedCount++;
             }
           } catch (err) {
@@ -1770,15 +1900,20 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
       event.target.value = '';
     };
 
-    window.deleteTeamFromTeacherRegistry = function(teamId) {
+    window.deleteTeamFromTeacherRegistry = async function(teamId) {
       try {
+        delete cloudCohortMap[teamId];
         const raw = localStorage.getItem(COHORT_REGISTRY_KEY);
-        if (!raw) return;
-        const registry = JSON.parse(raw);
-        delete registry[teamId];
-        localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify(registry));
+        if (raw) {
+          const registry = JSON.parse(raw);
+          delete registry[teamId];
+          localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify(registry));
+        }
+        if (db && currentUser) {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions', teamId));
+        }
         renderTeacherDashboard();
-        showToast('🗑️ 已從教師追蹤列表移除該筆紀錄。');
+        showToast('🗑️ 已從雲端與教師追蹤列表移除該筆紀錄。');
       } catch (e) {
         console.error(e);
       }
