@@ -672,6 +672,9 @@
         <p class="text-xs text-slate-400 mt-1">即時同步接收全班各裝置送出的 1–6 階段提交狀態、辨識進度落後組別、檢視海報縮圖、英文講稿與 Trial & Error 修正歷程。</p>
       </div>
       <div class="flex items-center gap-2">
+        <button onclick="forceRefreshCloudSubmissions()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20">
+          🔄 立即同步最新跨裝置紀錄
+        </button>
         <button onclick="switchToStudentView()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700">
           返回學生工作區 (暫時切換)
         </button>
@@ -820,44 +823,120 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, getDocs, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // =========================================================
-    // 0. CLOUD FIRESTORE CROSS-DEVICE SYNC SETUP
+    // 0. CLOUD FIRESTORE + UNIVERSAL CROSS-DEVICE SYNC SETUP
     // =========================================================
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'g11-shark-tank-default';
+    // Universal cross-device relay room key derived from appId so all devices share the exact same cohort room
+    const UNIVERSAL_ROOM_ID = ('g11_shark_tank_' + appId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+    const RELAY_ENDPOINT = `https://kvdb.io/A9x7kP2mQ8vL4nR6wT3yZ/${UNIVERSAL_ROOM_ID}`;
+
     let db = null;
     let auth = null;
     let currentUser = null;
     let cloudCohortMap = {};
     let cloudSyncTimer = null;
     let unsubscribeTeacherListener = null;
+    let relayPollInterval = null;
 
-    async function initCloudSync() {
-      try {
-        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          currentUser = cred.user;
-        } else {
-          const cred = await signInAnonymously(auth);
-          currentUser = cred.user;
-        }
-
-        // Push current student record to cloud once authenticated
-        pushRecordToCloudImmediate();
-
-        // Start listening to all cross-device submissions in real-time
-        startCloudCohortListener();
-      } catch (err) {
-        console.warn('Cloud sync initialization fallback to local:', err);
+    function updateCloudBadgeUI(text, isOk = true) {
+      const badge = document.getElementById('cloudSyncStatusBadge');
+      if (badge) {
+        badge.innerText = text;
+        badge.className = isOk
+          ? 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
       }
     }
+
+    async function initCloudSync() {
+      let firestoreReady = false;
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            const cred = await signInWithCustomToken(auth, __initial_auth_token);
+            currentUser = cred.user;
+          } else {
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+          }
+          firestoreReady = true;
+          startCloudCohortListener();
+        }
+      } catch (err) {
+        console.warn('Firestore init fallback to universal relay:', err);
+      }
+
+      // Always pull from universal cross-device relay so external browsers/devices without __firebase_config also sync seamlessly!
+      await pullFromUniversalRelay();
+      await pushRecordToCloudImmediate();
+
+      // Poll universal relay every 5 seconds when teacher dashboard is open or for background sync
+      if (!relayPollInterval) {
+        relayPollInterval = setInterval(async () => {
+          if (isTeacherUnlocked && !document.getElementById('teacherDashboardView')?.classList.contains('hidden')) {
+            await pullFromUniversalRelay(true);
+          }
+        }, 5000);
+      }
+
+      updateCloudBadgeUI(
+        firestoreReady
+          ? '☁️ 雙引擎跨裝置雲端同步已連線 (Firestore + Relay)'
+          : '☁️ 跨裝置即時雲端通道已連線 (Universal Sync)',
+        true
+      );
+    }
+
+    async function pullFromUniversalRelay(silent = false) {
+      try {
+        const res = await fetch(RELAY_ENDPOINT, { method: 'GET', cache: 'no-store' });
+        if (res.ok) {
+          const remoteData = await res.json();
+          if (remoteData && typeof remoteData === 'object') {
+            cloudCohortMap = { ...cloudCohortMap, ...remoteData };
+            try {
+              const localRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
+              const localReg = localRaw ? JSON.parse(localRaw) : {};
+              localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify({ ...localReg, ...cloudCohortMap }));
+            } catch (e) {}
+
+            if (isTeacherUnlocked && !document.getElementById('teacherDashboardView')?.classList.contains('hidden')) {
+              renderTeacherDashboard();
+            }
+          }
+        }
+      } catch (err) {
+        if (!silent) console.warn('Relay fetch skipped:', err);
+      }
+    }
+
+    window.forceRefreshCloudSubmissions = async function() {
+      showToast('🔄 正在從雲端拉取所有裝置最新繳交紀錄...');
+      if (db && currentUser) {
+        try {
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions');
+          const snap = await getDocs(colRef);
+          snap.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data) cloudCohortMap[docSnap.id] = { ...data, id: docSnap.id };
+          });
+        } catch (e) {
+          console.warn('Firestore manual fetch error:', e);
+        }
+      }
+      await pullFromUniversalRelay(false);
+      renderTeacherDashboard();
+      const count = Object.keys(cloudCohortMap).length;
+      showToast(`✅ 同步完成！目前已彙整 ${count} 組跨裝置雲端紀錄。`);
+    };
 
     function buildNormalizedTeamRecord() {
       const f = appState.fields;
@@ -875,17 +954,16 @@
       const rawKey = (f.classGroup.trim() || f.members.trim())
         ? `${f.classGroup.trim().toLowerCase()}__${f.members.trim().toLowerCase()}`
         : appState.teamUuid;
-      // Sanitize Firestore doc ID (replace slashes/dots/spaces)
       const safeDocId = rawKey.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, '_').slice(0, 120) || appState.teamUuid;
 
       const submittedCount = Object.values(appState.submittedSteps).filter(Boolean).length;
       const revisionCount = Object.values(appState.revisions).reduce((acc, arr) => acc + (arr?.length || 0), 0);
 
-      // Keep poster payload lightweight for Firestore (< 900KB per doc)
-      const safePosters = (appState.posters || []).slice(0, 3).map(p => ({
+      // Keep poster payload lightweight so cross-device upload succeeds reliably even on mobile networks
+      const safePosters = (appState.posters || []).slice(0, 2).map(p => ({
         id: p.id,
         name: p.name,
-        dataUrl: (p.dataUrl && p.dataUrl.length < 280000) ? p.dataUrl : '',
+        dataUrl: (p.dataUrl && p.dataUrl.length < 180000) ? p.dataUrl : '',
         timestamp: p.timestamp
       }));
 
@@ -913,23 +991,54 @@
       if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
       cloudSyncTimer = setTimeout(() => {
         pushRecordToCloudImmediate();
-      }, 800);
+      }, 600);
     }
 
     async function pushRecordToCloudImmediate() {
-      if (!db || !currentUser) return;
       const record = buildNormalizedTeamRecord();
       if (!record) return;
+
+      cloudCohortMap[record.id] = record;
+      let pushedOk = false;
+
+      // 1. Push to Firestore if available
+      if (db && currentUser) {
+        try {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions', record.id);
+          await setDoc(docRef, record, { merge: true });
+          pushedOk = true;
+        } catch (err) {
+          console.error('Firestore push failed:', err);
+        }
+      }
+
+      // 2. Push to Universal Cross-Device Relay (merge latest remote state first to avoid overwriting other students)
       try {
-        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions', record.id);
-        await setDoc(docRef, record, { merge: true });
+        let latestRemote = {};
+        const getRes = await fetch(RELAY_ENDPOINT, { method: 'GET', cache: 'no-store' });
+        if (getRes.ok) {
+          const json = await getRes.json();
+          if (json && typeof json === 'object') latestRemote = json;
+        }
+        latestRemote[record.id] = record;
+        cloudCohortMap = { ...cloudCohortMap, ...latestRemote };
+
+        const putRes = await fetch(RELAY_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(latestRemote)
+        });
+        if (putRes.ok) pushedOk = true;
+      } catch (err) {
+        console.warn('Relay push warning:', err);
+      }
+
+      if (pushedOk) {
         const badgeText = document.getElementById('autoSaveText');
         if (badgeText) {
           const now = new Date();
-          badgeText.innerText = `☁️ 雲端已同步 (${now.toTimeString().slice(0, 5)})`;
+          badgeText.innerText = `☁️ 跨裝置雲端已同步 (${now.toTimeString().slice(0, 5)})`;
         }
-      } catch (err) {
-        console.error('Cloud push failed:', err);
       }
     }
 
@@ -945,9 +1054,8 @@
               nextMap[docSnap.id] = { ...data, id: docSnap.id };
             }
           });
-          cloudCohortMap = nextMap;
+          cloudCohortMap = { ...cloudCohortMap, ...nextMap };
 
-          // Merge into local cohort cache as well
           try {
             const localRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
             const localReg = localRaw ? JSON.parse(localRaw) : {};
@@ -1758,6 +1866,7 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
       document.getElementById('studentWorkspaceView').classList.add('hidden');
       document.getElementById('teacherDashboardView').classList.remove('hidden');
       renderTeacherDashboard();
+      forceRefreshCloudSubmissions();
     };
 
     window.switchToStudentView = function() {
@@ -1912,6 +2021,20 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
         if (db && currentUser) {
           await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions', teamId));
         }
+        try {
+          const getRes = await fetch(RELAY_ENDPOINT, { method: 'GET', cache: 'no-store' });
+          if (getRes.ok) {
+            const latestRemote = await getRes.json();
+            if (latestRemote && typeof latestRemote === 'object') {
+              delete latestRemote[teamId];
+              await fetch(RELAY_ENDPOINT, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(latestRemote)
+              });
+            }
+          }
+        } catch (e) {}
         renderTeacherDashboard();
         showToast('🗑️ 已從雲端與教師追蹤列表移除該筆紀錄。');
       } catch (e) {
