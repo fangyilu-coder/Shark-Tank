@@ -642,6 +642,9 @@
             </button>
             <div class="flex flex-wrap items-center gap-3">
               <span id="stepSubmitMeta6" class="text-xs text-slate-400"></span>
+              <button type="button" onclick="exportStudentSubmissionPackage()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-lg shadow-indigo-600/20 transition">
+                📦 匯出繳交檔給老師 (.json)
+              </button>
               <button type="button" onclick="submitStep(6)" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 transition">
                 🎉 最終提交 Step 6 完整專案 (Final Submit)
               </button>
@@ -707,6 +710,10 @@
         <button onclick="setTeacherFilter('all')" id="filterBtn_all" class="px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-xs font-bold">全部組別 (All)</button>
         <button onclick="setTeacherFilter('behind')" id="filterBtn_behind" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 text-xs font-bold">⚠️ 進度落後組別 (Behind &lt; 3 Steps)</button>
         <button onclick="setTeacherFilter('completed')" id="filterBtn_completed" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold">✅ 全部完成 (6/6 Submitted)</button>
+        <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition inline-flex items-center gap-1">
+          <span>📥 匯入學生繳交檔 (.json)</span>
+          <input type="file" accept=".json" multiple onchange="importStudentPackagesToTeacher(event)" class="hidden" />
+        </label>
       </div>
       <input id="teacherSearchInput" type="text" oninput="renderTeacherDashboard()" placeholder="搜尋班級、組員姓名或提案名稱..." class="w-full sm:w-72 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-400" />
     </div>
@@ -814,13 +821,16 @@
     // 1. STATE & CONSTANTS
     // =========================================================
     const STORAGE_KEY = 'g11_shark_tank_studio_v3';
+    const COHORT_REGISTRY_KEY = 'g11_shark_tank_cohort_registry_v1';
     const TEACHER_PASSCODE = 'G11SHARK';
 
     let appState = {
+      teamUuid: 'team_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
       currentStep: 1,
       activeScriptTab: 0,
       submittedSteps: { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false },
       stepSubmitTimes: {},
+      lastUpdated: '',
       fields: {
         classGroup: '',
         members: '',
@@ -898,15 +908,67 @@
     function handleAutoSave() {
       try {
         collectCurrentTeamData();
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
         const now = new Date();
         const timeStr = now.toTimeString().slice(0, 5);
+        appState.lastUpdated = `${now.getMonth() + 1}/${now.getDate()} ${timeStr}`;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        syncTeamToCohortRegistry();
         const badgeText = document.getElementById('autoSaveText');
         if (badgeText) badgeText.innerText = `已自動儲存 (${timeStr} Saved)`;
         updateChecklistBadges();
         updatePortfolioPreview();
       } catch (err) {
         console.error('Auto-save failed:', err);
+      }
+    }
+
+    // Sync current student team record into persistent multi-team cohort registry
+    function syncTeamToCohortRegistry() {
+      try {
+        const f = appState.fields;
+        const hasAnyInput = !!(
+          f.classGroup.trim() ||
+          f.members.trim() ||
+          f.prodName.trim() ||
+          f.motivation.trim() ||
+          f.problem.trim() ||
+          f.solution.trim() ||
+          Object.values(appState.submittedSteps).some(Boolean)
+        );
+        if (!hasAnyInput) return;
+
+        const registryRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
+        const registry = registryRaw ? JSON.parse(registryRaw) : {};
+
+        // Use normalized classGroup+members if provided, otherwise fall back to teamUuid
+        const normKey = (f.classGroup.trim() || f.members.trim())
+          ? `${f.classGroup.trim().toLowerCase()}__${f.members.trim().toLowerCase()}`
+          : appState.teamUuid;
+
+        const submittedCount = Object.values(appState.submittedSteps).filter(Boolean).length;
+        const revisionCount = Object.values(appState.revisions).reduce((acc, arr) => acc + (arr?.length || 0), 0);
+
+        registry[normKey] = {
+          id: normKey,
+          teamUuid: appState.teamUuid,
+          classGroup: f.classGroup.trim() || '未填寫班級組別',
+          members: f.members.trim() || '未填寫組員',
+          prodName: f.prodName.trim() || '未命名提案',
+          submittedSteps: { ...appState.submittedSteps },
+          stepSubmitTimes: { ...appState.stepSubmitTimes },
+          submittedCount,
+          revisionCount,
+          lastUpdated: appState.lastUpdated || '',
+          posters: appState.posters || [],
+          fields: { ...f },
+          extras: JSON.parse(JSON.stringify(appState.extras || {})),
+          revisions: JSON.parse(JSON.stringify(appState.revisions || {})),
+          scripts: [...(appState.scripts || ['', '', ''])]
+        };
+
+        localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify(registry));
+      } catch (err) {
+        console.error('Cohort registry sync failed:', err);
       }
     }
 
@@ -918,6 +980,7 @@
           appState = {
             ...appState,
             ...parsed,
+            teamUuid: parsed.teamUuid || ('team_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
             fields: { ...appState.fields, ...(parsed.fields || {}) },
             extras: { ...appState.extras, ...(parsed.extras || {}) },
             revisions: { ...appState.revisions, ...(parsed.revisions || {}) },
@@ -926,6 +989,7 @@
             posters: Array.isArray(parsed.posters) ? parsed.posters : [],
             scripts: Array.isArray(parsed.scripts) && parsed.scripts.length === 3 ? parsed.scripts : ['', '', '']
           };
+          syncTeamToCohortRegistry();
           const badgeText = document.getElementById('autoSaveText');
           if (badgeText) badgeText.innerText = '已自動載入上次紀錄 (Restored)';
         }
@@ -1605,69 +1669,120 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
 
     function getTrackedTeamsForTeacher() {
       collectCurrentTeamData();
-      const currentSubmittedCount = Object.values(appState.submittedSteps).filter(Boolean).length;
-      const currentRevsCount = Object.values(appState.revisions).reduce((acc, arr) => acc + (arr?.length || 0), 0);
+      syncTeamToCohortRegistry();
 
-      const currentStudentTeam = {
-        id: 'current_local_team',
-        classGroup: appState.fields.classGroup || 'G11-目前操作組別 (Current Session)',
-        members: appState.fields.members || '尚未填寫組員',
-        prodName: appState.fields.prodName || '尚未命名提案',
-        submittedSteps: { ...appState.submittedSteps },
-        stepSubmitTimes: { ...appState.stepSubmitTimes },
-        submittedCount: currentSubmittedCount,
-        revisionCount: currentRevsCount,
-        posters: appState.posters || [],
-        fields: { ...appState.fields },
-        scripts: [...appState.scripts],
-        isCurrentBrowser: true
-      };
+      let registry = {};
+      try {
+        const raw = localStorage.getItem(COHORT_REGISTRY_KEY);
+        if (raw) registry = JSON.parse(raw);
+      } catch (e) {
+        console.error('Read cohort registry error:', e);
+      }
 
-      // Reference cohort benchmarks for teacher tracking preview
-      const cohortTeams = [
-        currentStudentTeam,
-        {
-          id: 'demo_team_1',
-          classGroup: 'G11-1 Group B',
-          members: 'Ethan Wang, Mia Wu',
-          prodName: 'UmbreDry — 教室快乾雨傘收納架',
-          submittedSteps: { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true },
-          stepSubmitTimes: { 1: '12/7 10:15', 2: '12/7 11:02', 3: '12/8 14:20', 4: '12/9 15:10', 5: '12/11 16:00', 6: '12/15 11:30' },
-          submittedCount: 6,
-          revisionCount: 5,
-          posters: [],
-          fields: {
-            motivation: 'Rainy days leave wet umbrellas dripping all over classroom floors.',
-            problem: 'Students slip easily and umbrellas get mixed up.',
-            solution: 'A compact magnetic drip-tray rack with absorbent diatomite pads.',
-            skills: 'Learned persuasive pitching and user-centered prototyping.',
-            reflection: 'Cutting production cost from $40 to $18 was our biggest breakthrough.'
-          },
-          scripts: ['Sample completed pitch script for UmbreDry...']
-        },
-        {
-          id: 'demo_team_2',
-          classGroup: 'G11-2 Group D',
-          members: 'Lucas Tsai',
-          prodName: 'FocusClip — 番茄鐘桌面專注夾',
-          submittedSteps: { 1: true, 2: true, 3: false, 4: false, 5: false, 6: false },
-          stepSubmitTimes: { 1: '12/7 14:05', 2: '12/8 09:40' },
-          submittedCount: 2,
-          revisionCount: 1,
-          posters: [],
-          fields: {
-            motivation: 'Checking phone notifications ruins study sessions.',
-            problem: 'Phone lock boxes are too bulky to carry.',
-            solution: 'Drafting solution...',
-            skills: '',
-            reflection: ''
-          },
-          scripts: ['']
-        }
-      ];
+      const realStudentTeams = Object.values(registry).map(item => ({
+        ...item,
+        isCurrentBrowser: item.teamUuid === appState.teamUuid,
+        isDemo: false
+      }));
 
-      return cohortTeams;
+      // Sort most recently updated real student submissions first
+      realStudentTeams.sort((a, b) => (b.lastUpdated || '').localeCompare(a.lastUpdated || ''));
+
+      return realStudentTeams;
     }
+
+    window.exportStudentSubmissionPackage = function() {
+      collectCurrentTeamData();
+      syncTeamToCohortRegistry();
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        source: 'G11_SHARK_TANK_STUDENT_SUBMISSION',
+        teamData: appState
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName = (appState.fields.classGroup || 'G11_Team').replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, '_');
+      a.href = url;
+      a.download = `SharkTank_${safeName}_Submission.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('📦 已匯出本組繳交檔 (.json)，可上傳至 Canvas 或交給老師匯入後台！');
+    };
+
+    window.importStudentPackagesToTeacher = function(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+
+      let importedCount = 0;
+      const registryRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
+      const registry = registryRaw ? JSON.parse(registryRaw) : {};
+
+      let processed = 0;
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            const tData = parsed.teamData || parsed;
+            if (tData && tData.fields) {
+              const f = tData.fields;
+              const normKey = (f.classGroup?.trim() || f.members?.trim())
+                ? `${(f.classGroup || '').trim().toLowerCase()}__${(f.members || '').trim().toLowerCase()}`
+                : (tData.teamUuid || ('imported_' + Date.now() + Math.random()));
+              const submittedSteps = tData.submittedSteps || { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false };
+              const submittedCount = Object.values(submittedSteps).filter(Boolean).length;
+              const revisionCount = Object.values(tData.revisions || {}).reduce((acc, arr) => acc + (arr?.length || 0), 0);
+
+              registry[normKey] = {
+                id: normKey,
+                teamUuid: tData.teamUuid || normKey,
+                classGroup: f.classGroup?.trim() || '匯入組別',
+                members: f.members?.trim() || '未填寫組員',
+                prodName: f.prodName?.trim() || '未命名提案',
+                submittedSteps,
+                stepSubmitTimes: tData.stepSubmitTimes || {},
+                submittedCount,
+                revisionCount,
+                lastUpdated: tData.lastUpdated || '已匯入',
+                posters: Array.isArray(tData.posters) ? tData.posters : [],
+                fields: f,
+                extras: tData.extras || {},
+                revisions: tData.revisions || {},
+                scripts: Array.isArray(tData.scripts) ? tData.scripts : ['', '', '']
+              };
+              importedCount++;
+            }
+          } catch (err) {
+            console.error('Import JSON error:', err);
+          }
+          processed++;
+          if (processed === files.length) {
+            localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify(registry));
+            renderTeacherDashboard();
+            showToast(`📥 成功匯入 ${importedCount} 組學生繳交紀錄至教師後台！`);
+          }
+        };
+        reader.readAsText(file);
+      });
+      event.target.value = '';
+    };
+
+    window.deleteTeamFromTeacherRegistry = function(teamId) {
+      try {
+        const raw = localStorage.getItem(COHORT_REGISTRY_KEY);
+        if (!raw) return;
+        const registry = JSON.parse(raw);
+        delete registry[teamId];
+        localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify(registry));
+        renderTeacherDashboard();
+        showToast('🗑️ 已從教師追蹤列表移除該筆紀錄。');
+      } catch (e) {
+        console.error(e);
+      }
+    };
 
     window.renderTeacherDashboard = function() {
       const allTeams = getTrackedTeamsForTeacher();
@@ -1699,6 +1814,17 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
       const tbody = document.getElementById('teacherTeamsTableBody');
       if (!tbody) return;
 
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="p-8 text-center text-slate-400">
+              目前尚未偵測到符合條件的學生繳交紀錄。學生於頁面輸入並點擊「✅ 提交 Step X 成果」後，紀錄會自動出現在此處；若學生使用其他電腦填寫，請點擊上方「📥 匯入學生繳交檔 (.json)」進行彙整。
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
       tbody.innerHTML = filtered.map(team => {
         const dotsHtml = [1, 2, 3, 4, 5, 6].map(step => {
           const done = !!team.submittedSteps[step];
@@ -1723,14 +1849,16 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
             <td class="p-4">
               <div class="font-bold text-white">${escapeHtml(team.classGroup)} ${team.isCurrentBrowser ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 ml-1">本機當前組別</span>' : ''}</div>
               <div class="text-slate-400 mt-0.5">${escapeHtml(team.members)}</div>
+              ${team.lastUpdated ? `<div class="text-[10px] text-slate-500 mt-0.5">最後更新：${escapeHtml(team.lastUpdated)}</div>` : ''}
             </td>
             <td class="p-4 font-semibold text-cyan-300">${escapeHtml(team.prodName)}</td>
             <td class="p-4"><div class="flex items-center gap-1">${dotsHtml}</div></td>
             <td class="p-4 font-bold text-indigo-300">${team.revisionCount} 次</td>
             <td class="p-4">${posterThumb}</td>
             <td class="p-4">${statusBadge}</td>
-            <td class="p-4 text-right">
-              <button onclick="openTeacherTeamDetail('${team.id}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-cyan-600 text-slate-200 hover:text-white font-semibold transition">檢閱詳情</button>
+            <td class="p-4 text-right space-x-1">
+              <button onclick="openTeacherTeamDetail('${escapeHtml(team.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-cyan-600 text-slate-200 hover:text-white font-semibold transition">檢閱詳情</button>
+              <button onclick="deleteTeamFromTeacherRegistry('${escapeHtml(team.id)}')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-700 text-slate-400 hover:text-white font-semibold transition" title="移除此紀錄">✕</button>
             </td>
           </tr>
         `;
@@ -1742,6 +1870,10 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
       if (!team) return;
       document.getElementById('detailModalTitle').innerText = `📋 ${team.classGroup} — ${team.prodName}`;
       const bodyEl = document.getElementById('detailModalBody');
+
+      const allRevNotes = Object.entries(team.revisions || {}).flatMap(([field, list]) =>
+        (list || []).map(r => `[${field}] ${r.timestamp}: ${r.note || '(無文字備註)'}`)
+      );
 
       bodyEl.innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1758,9 +1890,18 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
           <div><strong class="text-cyan-400">動機 Motivation：</strong>${escapeHtml(team.fields.motivation || '未填寫')}</div>
           <div><strong class="text-cyan-400">痛點 Problem：</strong>${escapeHtml(team.fields.problem || '未填寫')}</div>
           <div><strong class="text-cyan-400">解方 Solution：</strong>${escapeHtml(team.fields.solution || '未填寫')}</div>
+          <div><strong class="text-cyan-400">外觀設計說明 Visual：</strong>${escapeHtml(team.fields.posterVisual || '未填寫')}</div>
           <div><strong class="text-cyan-400">所學技能 Skills：</strong>${escapeHtml(team.fields.skills || '未填寫')}</div>
           <div><strong class="text-cyan-400">真實反思 Reflection：</strong>${escapeHtml(team.fields.reflection || '未填寫')}</div>
         </div>
+        ${allRevNotes.length > 0 ? `
+          <div class="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-1">
+            <div class="font-bold text-amber-300">🔄 Trial & Error 修正歷程摘要 (${allRevNotes.length} 筆)：</div>
+            <ul class="list-disc pl-5 text-xs text-slate-300 space-y-1">
+              ${allRevNotes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}
+            </ul>
+          </div>
+        ` : ''}
         ${team.posters && team.posters.length > 0 ? `
           <div class="space-y-2">
             <div class="font-bold text-cyan-300">上傳設計圖形與海報 (${team.posters.length} 張)：</div>
@@ -1771,7 +1912,7 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
         ` : ''}
         <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
           <div class="font-bold text-cyan-300">英文講稿預覽 (Pitch Script Preview)：</div>
-          <pre class="whitespace-pre-wrap font-sans text-xs text-slate-300 bg-slate-900 p-3 rounded-xl max-h-48 overflow-y-auto">${escapeHtml(team.scripts[0] || '尚未生成講稿')}</pre>
+          <pre class="whitespace-pre-wrap font-sans text-xs text-slate-300 bg-slate-900 p-3 rounded-xl max-h-48 overflow-y-auto">${escapeHtml((team.scripts && team.scripts.find(s => s && s.trim())) || '尚未生成講稿')}</pre>
         </div>
       `;
       document.getElementById('teacherTeamDetailModal').classList.remove('hidden');
@@ -1794,12 +1935,16 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
     };
 
     window.executeFullReset = function() {
+      // Save current team to cohort registry before resetting student form so teacher doesn't lose submitted records
+      syncTeamToCohortRegistry();
       localStorage.removeItem(STORAGE_KEY);
       appState = {
+        teamUuid: 'team_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
         currentStep: 1,
         activeScriptTab: 0,
         submittedSteps: { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false },
         stepSubmitTimes: {},
+        lastUpdated: '',
         fields: {
           classGroup: '',
           members: '',
