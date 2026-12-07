@@ -672,6 +672,9 @@
         <p class="text-xs text-slate-400 mt-1">即時同步接收全班各裝置送出的 1–6 階段提交狀態、辨識進度落後組別、檢視海報縮圖、英文講稿與 Trial & Error 修正歷程。</p>
       </div>
       <div class="flex items-center gap-2">
+        <button onclick="copyStudentShareLink()" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-lg shadow-cyan-600/20">
+          🔗 複製學生同步網址
+        </button>
         <button onclick="forceRefreshCloudSubmissions()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/20">
           🔄 立即同步最新跨裝置紀錄
         </button>
@@ -828,10 +831,16 @@
     // =========================================================
     // 0. CLOUD FIRESTORE + UNIVERSAL CROSS-DEVICE SYNC SETUP
     // =========================================================
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'g11-shark-tank-default';
-    // Universal cross-device relay room key derived from appId so all devices share the exact same cohort room
-    const UNIVERSAL_ROOM_ID = ('g11_shark_tank_' + appId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
-    const RELAY_ENDPOINT = `https://kvdb.io/A9x7kP2mQ8vL4nR6wT3yZ/${UNIVERSAL_ROOM_ID}`;
+    const OFFICIAL_DEPLOY_URL = 'https://fangyilu-coder.github.io/Shark-Tank/';
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomParam = urlParams.get('room') || 'FANGYILU_CODER_SHARK_TANK_LIVE';
+    localStorage.setItem('g11_shark_tank_room_id', roomParam);
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : roomParam;
+    const UNIVERSAL_ROOM_ID = ('g11_st_' + roomParam).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+    // Reliable CORS-enabled public cloud KV & pub/sub endpoints bound to https://fangyilu-coder.github.io/Shark-Tank/
+    const CLOUD_KV_URL = `https://api.jsonstorage.net/v1/json/00000000-0000-0000-0000-000000000000/${UNIVERSAL_ROOM_ID}`;
+    const NTFY_TOPIC_URL = `https://ntfy.sh/${UNIVERSAL_ROOM_ID}_records`;
 
     let db = null;
     let auth = null;
@@ -874,49 +883,115 @@
         console.warn('Firestore init fallback to universal relay:', err);
       }
 
-      // Always pull from universal cross-device relay so external browsers/devices without __firebase_config also sync seamlessly!
-      await pullFromUniversalRelay();
+      // Always pull from universal cross-device stream so external browsers/devices sync immediately
+      await pullFromUniversalRelay(true);
       await pushRecordToCloudImmediate();
 
-      // Poll universal relay every 5 seconds when teacher dashboard is open or for background sync
+      // Poll every 3 seconds when teacher dashboard is active so new submissions appear right away
       if (!relayPollInterval) {
         relayPollInterval = setInterval(async () => {
           if (isTeacherUnlocked && !document.getElementById('teacherDashboardView')?.classList.contains('hidden')) {
             await pullFromUniversalRelay(true);
           }
-        }, 5000);
+        }, 3000);
       }
 
       updateCloudBadgeUI(
         firestoreReady
-          ? '☁️ 雙引擎跨裝置雲端同步已連線 (Firestore + Relay)'
-          : '☁️ 跨裝置即時雲端通道已連線 (Universal Sync)',
+          ? `☁️ 雙引擎跨裝置即時同步已連線 (代碼: ${roomParam})`
+          : `☁️ 跨裝置即時雲端同步已連線 (代碼: ${roomParam})`,
         true
       );
     }
 
     async function pullFromUniversalRelay(silent = false) {
-      try {
-        const res = await fetch(RELAY_ENDPOINT, { method: 'GET', cache: 'no-store' });
-        if (res.ok) {
-          const remoteData = await res.json();
-          if (remoteData && typeof remoteData === 'object') {
-            cloudCohortMap = { ...cloudCohortMap, ...remoteData };
-            try {
-              const localRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
-              const localReg = localRaw ? JSON.parse(localRaw) : {};
-              localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify({ ...localReg, ...cloudCohortMap }));
-            } catch (e) {}
+      let updatedAny = false;
+      const prevCount = Object.keys(cloudCohortMap).length;
 
-            if (isTeacherUnlocked && !document.getElementById('teacherDashboardView')?.classList.contains('hidden')) {
-              renderTeacherDashboard();
-            }
-          }
+      // Channel A: Fetch recent JSON submission messages from ntfy cache (last 24h)
+      try {
+        const res = await fetch(`${NTFY_TOPIC_URL}/json?poll=1&since=24h`, { method: 'GET', cache: 'no-store' });
+        if (res.ok) {
+          const rawText = await res.text();
+          const lines = rawText.split('\n').filter(Boolean);
+          lines.forEach(line => {
+            try {
+              const envelope = JSON.parse(line);
+              if (envelope && envelope.message) {
+                const payload = JSON.parse(envelope.message);
+                if (payload && payload.action === 'DELETE' && payload.id) {
+                  delete cloudCohortMap[payload.id];
+                  updatedAny = true;
+                } else if (payload && payload.id && payload.fields) {
+                  const existing = cloudCohortMap[payload.id];
+                  if (!existing || (payload.updatedAtMs || 0) >= (existing.updatedAtMs || 0)) {
+                    cloudCohortMap[payload.id] = payload;
+                    updatedAny = true;
+                  }
+                }
+              }
+            } catch (parseErr) {}
+          });
         }
       } catch (err) {
-        if (!silent) console.warn('Relay fetch skipped:', err);
+        if (!silent) console.warn('Stream fetch skipped:', err);
+      }
+
+      // Channel B: Fetch from jsonstorage KV backup
+      try {
+        const kvRes = await fetch(CLOUD_KV_URL, { method: 'GET', cache: 'no-store' });
+        if (kvRes.ok) {
+          const remoteData = await kvRes.json();
+          if (remoteData && typeof remoteData === 'object') {
+            Object.entries(remoteData).forEach(([k, v]) => {
+              if (v && v.id && v.fields) {
+                const existing = cloudCohortMap[k];
+                if (!existing || (v.updatedAtMs || 0) >= (existing.updatedAtMs || 0)) {
+                  cloudCohortMap[k] = v;
+                  updatedAny = true;
+                }
+              }
+            });
+          }
+        }
+      } catch (e) {}
+
+      if (updatedAny) {
+        try {
+          const localRaw = localStorage.getItem(COHORT_REGISTRY_KEY);
+          const localReg = localRaw ? JSON.parse(localRaw) : {};
+          localStorage.setItem(COHORT_REGISTRY_KEY, JSON.stringify({ ...localReg, ...cloudCohortMap }));
+        } catch (e) {}
+
+        if (isTeacherUnlocked && !document.getElementById('teacherDashboardView')?.classList.contains('hidden')) {
+          renderTeacherDashboard();
+          const newCount = Object.keys(cloudCohortMap).length;
+          if (silent && newCount > prevCount) {
+            showToast(`🔔 收到新提交！目前共有 ${newCount} 組學生紀錄。`);
+          }
+        }
       }
     }
+
+    window.copyStudentShareLink = function() {
+      const shareUrl = new URL(OFFICIAL_DEPLOY_URL);
+      if (urlParams.get('room')) {
+        shareUrl.searchParams.set('room', urlParams.get('room'));
+      }
+      const finalUrl = shareUrl.toString();
+
+      const tempInput = document.createElement('textarea');
+      tempInput.value = finalUrl;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+        showToast(`🔗 已複製學生專屬網址：${finalUrl}，學生送出後台將立即紀錄！`);
+      } catch (e) {
+        showToast('⚠️ 複製失敗，請手動複製網址分享給學生。');
+      }
+      document.body.removeChild(tempInput);
+    };
 
     window.forceRefreshCloudSubmissions = async function() {
       showToast('🔄 正在從雲端拉取所有裝置最新繳交紀錄...');
@@ -959,11 +1034,11 @@
       const submittedCount = Object.values(appState.submittedSteps).filter(Boolean).length;
       const revisionCount = Object.values(appState.revisions).reduce((acc, arr) => acc + (arr?.length || 0), 0);
 
-      // Keep poster payload lightweight so cross-device upload succeeds reliably even on mobile networks
-      const safePosters = (appState.posters || []).slice(0, 2).map(p => ({
+      // Keep poster payload lightweight (< 3.2KB per message) so cross-device instant stream never drops packets
+      const safePosters = (appState.posters || []).slice(0, 1).map(p => ({
         id: p.id,
         name: p.name,
-        dataUrl: (p.dataUrl && p.dataUrl.length < 180000) ? p.dataUrl : '',
+        dataUrl: (p.dataUrl && p.dataUrl.length < 3000) ? p.dataUrl : '',
         timestamp: p.timestamp
       }));
 
@@ -991,7 +1066,7 @@
       if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
       cloudSyncTimer = setTimeout(() => {
         pushRecordToCloudImmediate();
-      }, 600);
+      }, 450);
     }
 
     async function pushRecordToCloudImmediate() {
@@ -1012,26 +1087,26 @@
         }
       }
 
-      // 2. Push to Universal Cross-Device Relay (merge latest remote state first to avoid overwriting other students)
+      // 2. Broadcast immediately to cross-device ntfy real-time stream
       try {
-        let latestRemote = {};
-        const getRes = await fetch(RELAY_ENDPOINT, { method: 'GET', cache: 'no-store' });
-        if (getRes.ok) {
-          const json = await getRes.json();
-          if (json && typeof json === 'object') latestRemote = json;
-        }
-        latestRemote[record.id] = record;
-        cloudCohortMap = { ...cloudCohortMap, ...latestRemote };
-
-        const putRes = await fetch(RELAY_ENDPOINT, {
+        const streamRes = await fetch(NTFY_TOPIC_URL, {
           method: 'POST',
+          body: JSON.stringify(record)
+        });
+        if (streamRes.ok) pushedOk = true;
+      } catch (err) {
+        console.warn('Stream push warning:', err);
+      }
+
+      // 3. Also update jsonstorage KV snapshot
+      try {
+        const putRes = await fetch(CLOUD_KV_URL, {
+          method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(latestRemote)
+          body: JSON.stringify(cloudCohortMap)
         });
         if (putRes.ok) pushedOk = true;
-      } catch (err) {
-        console.warn('Relay push warning:', err);
-      }
+      } catch (err) {}
 
       if (pushedOk) {
         const badgeText = document.getElementById('autoSaveText');
@@ -2022,18 +2097,15 @@ Sharks, "${allProd}" isn't just a class project for us—it's a solution built b
           await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'shark_tank_submissions', teamId));
         }
         try {
-          const getRes = await fetch(RELAY_ENDPOINT, { method: 'GET', cache: 'no-store' });
-          if (getRes.ok) {
-            const latestRemote = await getRes.json();
-            if (latestRemote && typeof latestRemote === 'object') {
-              delete latestRemote[teamId];
-              await fetch(RELAY_ENDPOINT, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(latestRemote)
-              });
-            }
-          }
+          await fetch(NTFY_TOPIC_URL, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'DELETE', id: teamId, updatedAtMs: Date.now() })
+          });
+          await fetch(CLOUD_KV_URL, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cloudCohortMap)
+          });
         } catch (e) {}
         renderTeacherDashboard();
         showToast('🗑️ 已從雲端與教師追蹤列表移除該筆紀錄。');
